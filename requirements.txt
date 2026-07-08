@@ -1,0 +1,26 @@
+# Vision
+opencv-python>=4.8.0
+insightface>=0.7.0
+ultralytics>=8.0.0
+mtcnn>=0.1.1
+
+# RAG
+chromadb>=0.4.0
+sentence-transformers>=2.2.0
+llama-index>=0.10.0
+langchain>=0.1.0
+
+# Backend
+fastapi>=0.104.0
+uvicorn>=0.24.0
+sqlalchemy>=2.0.0
+python-jose[cryptography]>=3.3.0
+passlib[bcrypt]>=1.7.4
+
+# Frontend (Streamlit - si utilisé)
+streamlit>=1.29.0
+
+# Utilitaires
+python-dotenv>=1.0.0
+pytest>=7.2.0
+pydantic>=2.0.0
