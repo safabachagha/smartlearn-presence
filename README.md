@@ -1,32 +1,60 @@
 # SmartLearn-Presence RAG 🎓
 
-Plateforme intelligente de E-Learning avec reconnaissance faciale, analyse d'engagement et système de recommandations pédagogiques basé sur RAG (Retrieval-Augmented Generation).
+Plateforme intelligente de E-Learning combinant **reconnaissance faciale automatique**, **analyse d'engagement en temps réel** et **recommandations pédagogiques générées par IA (RAG)**.
+
+## 📈 État du projet (Semaine 2 complétée)
+
+| Phase / Semaine | Intitulé | Statut | Livrables |
+|---|---|---|---|
+| **Semaine 1** | Conception & Architecture | ✅ Terminée | Architecture technique, initialisation du dépôt, configuration PostgreSQL |
+| **Semaine 2** | Gestion des Utilisateurs & Séances | ✅ Terminée | Base de données PostgreSQL, Authentification JWT, CRUD utilisateurs, Gestion des Séances |
+| **Semaine 3** | Vision & Reconnaissance Faciale | ⏳ Prochaine étape | Embeddings faciaux, comparaison cosinus, enregistrement présence |
+
+
+## Documentation
+
+| Type | Lien |
+|---|---|
+| 📐 Architecture technique | [`documentation/technique/architecture.md`](./documentation/technique/architecture.md) |
+| ⚙️ Installation & configuration | [`documentation/technique/installation.md`](./documentation/technique/installation.md) |
+| 🗄️ Base de données | [`documentation/technique/base_de_donnees.md`](./documentation/technique/base_de_donnees.md) |
+| 🔌 API Endpoints | [`documentation/technique/api.md`](./documentation/technique/api.md) |
+| 📚 Glossaire | [`documentation/technique/glossaire.md`](./documentation/technique/glossaire.md) |
+| 👩‍🏫 Guide enseignant | [`documentation/utilisateur/guide_enseignant.md`](./documentation/utilisateur/guide_enseignant.md) |
 
 ## Structure du Projet
 
-- `documents/` : Cahier des charges et annexes
-- `backend/` : API (FastAPI), reconnaissance faciale, RAG
-- `frontend/` : Interface utilisateur (React/Streamlit)
-- `data/` : Bases de données vectorielles et fichiers statiques
-- `tests/` : Tests unitaires
+```
+smartlearn-presence/
+├── backend/            # API FastAPI (Auth, Vision, Engagement, RAG)
+├── frontend/           # Interface Streamlit (tableau de bord enseignant)
+├── data/               # Base vectorielle ChromaDB + photos de référence
+├── documentation/      # Documentation technique et utilisateur
+├── documents/          # Cahier des charges et annexes
+├── tests/              # Tests unitaires
+├── requirements.txt
+└── README.md
+```
 
-## Installation
+## Installation rapide
 
-1. Créer un environnement virtuel :
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # Sur Windows : venv\Scripts\activate
-   ```
+```bash
+# 1. Créer et activer l'environnement virtuel
+python -m venv venv
+venv\Scripts\activate        # Windows
 
-2. Installer les dépendances :
-   ```bash
-   pip install -r requirements.txt
-   ```
+# 2. Installer les dépendances
+pip install -r requirements.txt
 
-3. Configuration :
-   - Copier `.env.example` vers `.env`
-   - Renseigner les clés d'API nécessaires
+# 3. Configurer les variables d'environnement
+copy .env.example .env
+# Renseigner les clés dans .env
 
-## Démarrage (Développement)
+# 4. Lancer le backend
+uvicorn backend.app:app --reload --port 8000
 
-(Les commandes seront ajoutées une fois les modules de base créés)
+# 5. Lancer le frontend (second terminal)
+streamlit run frontend/app.py
+```
+
+> 📖 Pour le détail complet de l'installation, voir [`documentation/technique/installation.md`](./documentation/technique/installation.md).
