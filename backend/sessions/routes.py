@@ -1,10 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from sqlalchemy.orm import Session
 from uuid import UUID
+from datetime import datetime
 from backend.config.database import get_db
 from backend.auth.dependencies import get_current_teacher, get_current_student, get_current_user
 from backend.models.user import User
+from backend.models.session import Session as SessionModel
+from backend.models.face_embedding import FaceEmbedding
+from backend.models.attendance import Attendance
 from backend.sessions import crud, schemas
+
+# Cryptographie et IA (via microservice Vision)
+from backend.config.crypto import decrypt_embedding
+from backend.vision.service import extract_face_embedding, compare_embeddings
 
 router = APIRouter(prefix="/sessions", tags=["Gestion des Séances"])
 
@@ -107,3 +115,107 @@ def get_active_sessions(
     Permet à l'étudiant de voir les cours en cours auxquels il peut se connecter.
     """
     return crud.get_active_sessions(db=db)
+
+
+@router.post("/{session_id}/join")
+async def join_session(
+    session_id: UUID,
+    file: UploadFile = File(..., description="Capture d'image webcam de l'étudiant"),
+    db: Session = Depends(get_db),
+    current_student: User = Depends(get_current_student)
+):
+    """
+    [ÉTUDIANT] Permet à un étudiant de rejoindre une séance active en validant son identité.
+    
+    Processus :
+    1. Vérifie si la séance existe et est active.
+    2. Vérifie le consentement RGPD.
+    3. Récupère l'empreinte faciale enregistrée de l'étudiant et la déchiffre (AES-256).
+    4. Extrait l'empreinte faciale de l'image webcam (InsightFace).
+    5. Compare les deux empreintes (similarité cosinus).
+    6. Si le score est >= 0.6, l'étudiant est enregistré comme présent.
+    """
+    # 1. Vérifier si la séance existe et est active
+    db_session = db.query(SessionModel).filter(SessionModel.id == session_id).first()
+    if not db_session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Séance de cours introuvable."
+        )
+    if db_session.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cette séance n'est pas active. Vous ne pouvez pas la rejoindre."
+        )
+
+    # 2. Vérifier le consentement RGPD
+    if not current_student.consent_given:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Vous devez d'abord accorder votre consentement RGPD à la reconnaissance faciale."
+        )
+
+    # 3. Récupérer l'empreinte faciale de référence
+    db_face = db.query(FaceEmbedding).filter(FaceEmbedding.user_id == current_student.id).first()
+    if not db_face or not db_face.embedding_encrypted:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Empreinte faciale introuvable. Veuillez enregistrer votre visage au préalable."
+        )
+
+    # 4. Lecture et traitement de la photo webcam
+    image_bytes = await file.read()
+    try:
+        current_embedding = extract_face_embedding(image_bytes)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erreur d'analyse faciale : {e}"
+        )
+
+    # 5. Déchiffrement de l'empreinte de référence
+    try:
+        reference_embedding = decrypt_embedding(db_face.embedding_encrypted)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Impossible de déchiffrer votre empreinte faciale de référence."
+        )
+
+    # 6. Comparaison des visages (similarité cosinus)
+    similarity_score, is_match = compare_embeddings(current_embedding, reference_embedding)
+    
+    if not is_match:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Reconnaissance faciale échouée. Le visage ne correspond pas (similarité: {similarity_score:.2f} < 0.6)."
+        )
+
+    # 7. Enregistrer la présence (éviter les doublons)
+    db_attendance = db.query(Attendance).filter(
+        Attendance.session_id == session_id,
+        Attendance.student_id == current_student.id
+    ).first()
+
+    if not db_attendance:
+        db_attendance = Attendance(
+            session_id=session_id,
+            student_id=current_student.id,
+            presence_rate=1.0,
+            recognition_score=similarity_score
+        )
+        db.add(db_attendance)
+        db.commit()
+        db.refresh(db_attendance)
+        
+    return {
+        "success": True,
+        "message": f"Identité validée avec succès (score: {similarity_score:.2f}). Vous avez rejoint la séance.",
+        "detected_at": db_attendance.detected_at
+    }
+

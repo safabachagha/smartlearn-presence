@@ -1,0 +1,3 @@
+# Ce dossier contient les modèles IA téléchargés localement.
+# Les fichiers .pt et .onnx sont exclus du contrôle de version Git (.gitignore).
+# Lancez : python scripts/download_models.py

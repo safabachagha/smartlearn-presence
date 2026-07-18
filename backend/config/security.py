@@ -11,7 +11,7 @@ load_dotenv()
 # Récupération des paramètres de sécurité avec valeurs par défaut de secours
 SECRET_KEY = os.getenv("SECRET_KEY", "cle_secrete_super_securisee_par_defaut_123456")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
+JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")))
 
 def hash_password(password: str) -> str:
     """
@@ -48,7 +48,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     if expires_delta:
         expire = datetime.utcnow() + expires_delta
     else:
-        expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        expire = datetime.utcnow() + timedelta(minutes=JWT_EXPIRE_MINUTES)
     
     # Ajout du champ d'expiration standard (exp) dans le payload du JWT
     to_encode.update({"exp": expire})

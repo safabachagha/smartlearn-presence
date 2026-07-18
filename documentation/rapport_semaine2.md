@@ -286,3 +286,28 @@ Si quelqu'un essaie d'accéder sans token → `401 Unauthorized` (Non Autorisé)
 1. **Inscription & Connexion** (mêmes étapes avec le rôle `student`).
 2. **Consentement** : Il accepte la reconnaissance faciale (`POST /auth/consent`). Dans DBeaver, la case `consent_given` passe de `false` à `true`.
 3. **Recherche de cours** : Il consulte la liste des cours en cours (`GET /sessions/active/all`) et voit la séance de son enseignant.
+
+---
+
+## 14. 🧪 Optimisation & Tests (Pytest)
+
+Pour valider de manière professionnelle la stabilité et la sécurité de notre module d'authentification, nous avons mis en place des **tests unitaires et d'intégration** automatisés avec le framework **`pytest`**.
+
+### A. Pourquoi écrire des tests automatisés ?
+* **Non-régression** : S'assurer que les futurs développements (ex: reconnaissance faciale, RAG) ne casseront pas le système d'authentification existant.
+* **Sécurité** : Valider les cas d'erreur de manière exhaustive (ex: mot de passe incorrect, doublons d'email, profil privé).
+* **Isolation** : Les tests utilisent une base de données **SQLite en mémoire (`:memory:`) temporaire**. Ainsi, l'exécution des tests ne pollue pas et n'efface pas les données réelles de PostgreSQL.
+
+### B. Les scénarios testés (`tests/test_auth/test_auth_api.py`)
+1. **Création de compte réussie** (`test_register_user_success`) : Vérifie qu'un étudiant est créé correctement (code HTTP 201).
+2. **Rejet des emails en doublon** (`test_register_user_duplicate_email`) : Vérifie que l'API renvoie une erreur 400 si l'email existe déjà en base.
+3. **Connexion réussie** (`test_login_success`) : Valide les identifiants et vérifie qu'un jeton JWT valide (type Bearer) est généré (code HTTP 200).
+4. **Rejet des mauvaises connexions** (`test_login_wrong_credentials`) : Tente une connexion avec un mauvais mot de passe et s'assure du rejet (code HTTP 401).
+5. **Protection du profil** (`test_get_profile_me`) : Vérifie qu'un utilisateur muni d'un jeton JWT valide peut récupérer ses informations personnelles.
+
+### C. Comment exécuter les tests ?
+Les tests se lancent en une seule commande dans le terminal (environnement virtuel activé) :
+```bash
+pytest tests/test_auth/
+```
+

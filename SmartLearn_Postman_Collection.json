@@ -1,0 +1,273 @@
+{
+  "info": {
+    "name": "SmartLearn-Presence RAG — Collection Complète",
+    "description": "Collection Postman professionnelle pour tester l'intégralité de l'API SmartLearn-Presence. Couvre les modules d'authentification (S2), gestion des séances (S2) et reconnaissance faciale (S3).\n\nUtilisation :\n1. Exécutez 'Register Teacher' puis 'Login Teacher' pour obtenir le token automatiquement.\n2. Le token JWT est sauvegardé automatiquement dans la variable d'environnement 'token'.\n3. Toutes les requêtes suivantes l'utilisent automatiquement.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8000/api/v1", "type": "string" },
+    { "key": "token", "value": "", "type": "string" },
+    { "key": "session_id", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "🔐 Module 1 — Authentification",
+      "item": [
+        {
+          "name": "01 — Inscription Enseignant",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/auth/register", "host": ["{{base_url}}"], "path": ["auth", "register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"prof@smartlearn.tn\",\n  \"password\": \"Secure1234\",\n  \"full_name\": \"Dr. Mohamed Ali\",\n  \"role\": \"teacher\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Inscription d'un nouvel enseignant. Le statut attendu est 201 Created."
+          }
+        },
+        {
+          "name": "02 — Inscription Étudiant",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/auth/register", "host": ["{{base_url}}"], "path": ["auth", "register"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"safa@smartlearn.tn\",\n  \"password\": \"Safa1234\",\n  \"full_name\": \"Safa Bachagha\",\n  \"role\": \"student\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Inscription d'un nouvel étudiant. Le statut attendu est 201 Created."
+          }
+        },
+        {
+          "name": "03 — Connexion Enseignant (TOKEN AUTO-SAUVEGARDÉ)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.access_token) {",
+                  "    pm.collectionVariables.set('token', jsonData.access_token);",
+                  "    console.log('✅ Token JWT sauvegardé automatiquement !');",
+                  "} else {",
+                  "    console.log('❌ Connexion échouée. Vérifiez email/mot de passe.');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{base_url}}/auth/login", "host": ["{{base_url}}"], "path": ["auth", "login"] },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "username", "value": "prof@smartlearn.tn" },
+                { "key": "password", "value": "Secure1234" }
+              ]
+            },
+            "description": "Connexion de l'enseignant. Le token JWT est automatiquement sauvegardé dans la variable {{token}} pour toutes les requêtes suivantes."
+          }
+        },
+        {
+          "name": "04 — Connexion Étudiant (TOKEN AUTO-SAUVEGARDÉ)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.access_token) {",
+                  "    pm.collectionVariables.set('token', jsonData.access_token);",
+                  "    console.log('✅ Token JWT étudiant sauvegardé !');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": { "raw": "{{base_url}}/auth/login", "host": ["{{base_url}}"], "path": ["auth", "login"] },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                { "key": "username", "value": "safa@smartlearn.tn" },
+                { "key": "password", "value": "Safa1234" }
+              ]
+            },
+            "description": "Connexion de l'étudiant. Le token JWT est automatiquement sauvegardé dans {{token}}."
+          }
+        },
+        {
+          "name": "05 — Mon Profil (/me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{base_url}}/auth/me", "host": ["{{base_url}}"], "path": ["auth", "me"] },
+            "description": "Récupère les informations du compte connecté. Nécessite un token JWT valide."
+          }
+        },
+        {
+          "name": "06 — Consentement RGPD (Étudiant)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/auth/consent", "host": ["{{base_url}}"], "path": ["auth", "consent"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"consent\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Accorder le consentement RGPD à la reconnaissance faciale. OBLIGATOIRE avant de pouvoir enregistrer ou utiliser son visage."
+          }
+        }
+      ]
+    },
+    {
+      "name": "📅 Module 2 — Gestion des Séances",
+      "item": [
+        {
+          "name": "07 — Créer une Séance (Enseignant)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.id) {",
+                  "    pm.collectionVariables.set('session_id', jsonData.id);",
+                  "    console.log('✅ ID de séance sauvegardé : ' + jsonData.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/sessions/", "host": ["{{base_url}}"], "path": ["sessions", ""] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Cours Intelligence Artificielle — Semaine 3\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Crée une nouvelle séance. L'ID de la séance est automatiquement sauvegardé dans {{session_id}}."
+          }
+        },
+        {
+          "name": "08 — Lancer la Séance",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{base_url}}/sessions/{{session_id}}/start", "host": ["{{base_url}}"], "path": ["sessions", "{{session_id}}", "start"] },
+            "description": "Lance la séance. Son statut passe de 'pending' à 'active'. Vérifier dans DBeaver."
+          }
+        },
+        {
+          "name": "09 — Séances Actives (Étudiant)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{base_url}}/sessions/active/all", "host": ["{{base_url}}"], "path": ["sessions", "active", "all"] },
+            "description": "Liste tous les cours actuellement actifs. Utiliser avec le token étudiant."
+          }
+        },
+        {
+          "name": "10 — Historique des Séances (Enseignant)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{base_url}}/sessions/history", "host": ["{{base_url}}"], "path": ["sessions", "history"] },
+            "description": "Récupère toutes les séances créées par l'enseignant connecté."
+          }
+        },
+        {
+          "name": "11 — Arrêter la Séance",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{base_url}}/sessions/{{session_id}}/end", "host": ["{{base_url}}"], "path": ["sessions", "{{session_id}}", "end"] },
+            "description": "Termine la séance. Son statut passe à 'ended'. Vérifier dans DBeaver."
+          }
+        }
+      ]
+    },
+    {
+      "name": "📸 Module 3 — Reconnaissance Faciale",
+      "item": [
+        {
+          "name": "12 — Enregistrer mon Visage (Étudiant)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{base_url}}/vision/register-face", "host": ["{{base_url}}"], "path": ["vision", "register-face"] },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Sélectionnez une photo JPEG ou PNG contenant clairement votre visage (une seule personne)"
+                }
+              ]
+            },
+            "description": "Enregistre l'empreinte faciale de l'étudiant connecté. Le consentement RGPD doit être accordé au préalable (requête 06). Après exécution, vérifiez dans DBeaver que la table 'face_embeddings' contient des données chiffrées."
+          }
+        },
+        {
+          "name": "13 — Rejoindre un Cours (Présence par IA)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{base_url}}/sessions/{{session_id}}/join", "host": ["{{base_url}}"], "path": ["sessions", "{{session_id}}", "join"] },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Photo de la webcam de l'étudiant pour validation d'identité"
+                }
+              ]
+            },
+            "description": "Pipeline complet : envoie une photo webcam → InsightFace extrait l'embedding → comparaison cosinus avec la référence → si score > 0.6, la présence est enregistrée dans 'attendances'."
+          }
+        },
+        {
+          "name": "14 — Mon Historique de Présence (Étudiant)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{base_url}}/attendance/me", "host": ["{{base_url}}"], "path": ["attendance", "me"] },
+            "description": "Consulte l'historique complet de toutes les présences validées par reconnaissance faciale."
+          }
+        },
+        {
+          "name": "15 — Présences d'une Séance (Enseignant)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": { "raw": "{{base_url}}/attendance/session/{{session_id}}", "host": ["{{base_url}}"], "path": ["attendance", "session", "{{session_id}}"] },
+            "description": "Consulte la liste de tous les étudiants présents dans une séance avec leurs scores de reconnaissance."
+          }
+        }
+      ]
+    }
+  ]
+}

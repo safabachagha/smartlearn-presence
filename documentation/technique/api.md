@@ -137,13 +137,17 @@ En cas d'erreur, l'API FastAPI renvoie les messages standardisés suivants :
 }
 ```
 
-## Codes d'erreur HTTP
+## Codes HTTP Standardisés
 
-| Code HTTP | Signification |
-|---|---|
-| 401 | Non authentifié (token manquant ou invalide) |
-| 403 | Droits insuffisants (ex: étudiant accédant à une route enseignant) |
-| 404 | Ressource introuvable (ex: séance inexistante) |
-| 422 | Payload invalide (champs manquants ou format incorrect) |
-| 500 | Erreur interne du serveur |
+| Code HTTP | Type | Signification |
+|---|---|---|
+| 200 | Succès | Requête traitée avec succès (ex: profil récupéré, login réussi) |
+| 201 | Succès | Ressource créée avec succès (ex: inscription, création de séance) |
+| 204 | Succès | Requête traitée mais pas de contenu à renvoyer (ex: suppression d'embedding) |
+| 400 | Erreur Client | Requête malformée ou règle métier non respectée |
+| 401 | Erreur Client | Non authentifié (token manquant ou invalide) |
+| 403 | Erreur Client | Droits insuffisants (ex: étudiant accédant à une route enseignant) |
+| 404 | Erreur Client | Ressource introuvable (ex: séance inexistante) |
+| 422 | Erreur Client | Payload invalide (validation Pydantic échouée : champs manquants/incorrects) |
+| 500 | Erreur Serveur | Erreur interne inattendue du serveur |
 

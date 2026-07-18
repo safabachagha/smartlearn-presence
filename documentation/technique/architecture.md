@@ -1,5 +1,12 @@
 # Architecture technique
 
+## État de l'art
+
+Ce projet s'inspire de travaux existants dans le domaine de l'e-learning intelligent :
+* **Insight-Ed** : Utilise MTCNN et EmotionLLM pour l'analyse de sentiment.
+* **Parrot** : Intègre une reconnaissance faciale avec **anonymisation via DeepPrivacy2** et un pipeline RAG basé sur les supports de cours.
+* **ACE** : Utilise YOLO et InsightFace pour la vérification d'identité.
+
 ## Vue d'ensemble
 
 SmartLearn-Presence RAG est une application **client-serveur en architecture 3-tiers** :
@@ -23,7 +30,29 @@ Le backend FastAPI est découpé par capacité métier (et non en MVC), chaque s
 | **Engagement** | Analyse de l'attention (regard, expression) | EmotionLLM |
 | **RAG** | Génération des recommandations pédagogiques | LlamaIndex |
 
-## Sécurité & RGPD
+## Choix technologiques
+
+Voici les justifications des technologies retenues pour les différentes couches de l'application :
+
+| Composant | Technologie Choisie | Principales Alternatives | Justification du Choix |
+|---|---|---|---|
+| **Backend API** | **FastAPI** | Flask, Django REST | FastAPI est natif asynchrone (meilleures performances), génère la documentation Swagger automatiquement (essentiel pour le test) et utilise Pydantic pour une validation stricte des données. |
+| **Interface (Frontend)** | **Streamlit** | React, Vue.js, Django Templates | Streamlit permet de développer rapidement des tableaux de bord interactifs pour la data science/IA directement en Python, ce qui accélère la livraison sans nécessiter de compétence avancée en JavaScript. |
+| **Base Vectorielle** | **ChromaDB** | FAISS, Pinecone, PGVector | ChromaDB est optimisée pour s'intégrer nativement avec LlamaIndex et LangChain. Contrairement à Pinecone, elle peut être hébergée localement sans coût (open source). |
+| **SGBD Relationnel** | **PostgreSQL** | MySQL, SQLite | PostgreSQL est le standard de l'industrie pour les applications de production, robuste pour les liaisons complexes et supporte nativement le type UUID et les contraintes relationnelles fortes. |
+| **Reconnaissance** | **InsightFace** | dlib, OpenCV EigenFaces | InsightFace (ArcFace) offre la meilleure précision sur des visages partiellement masqués ou inclinés par rapport aux algorithmes traditionnels. |
+
+## Besoins non fonctionnels
+
+### Performance
+
+Pour garantir une expérience fluide à l'enseignant et aux étudiants, les objectifs suivants de performance ont été fixés :
+* **Latence reconnaissance faciale** : < 2s (pour que l'étudiant ne patiente pas lors de la validation d'identité).
+* **Nombre de requêtes simultanées** : Jusqu'à 50 étudiants se connectant en début de séance de manière concurrente.
+* **Temps de réponse RAG** : < 5s pour générer une recommandation pédagogique contextuelle.
+* **Méthode de test** : Validation par des benchmarks avec un jeu de données simulé prévu lors de la Semaine 9.
+
+### Sécurité & RGPD
 
 | Aspect | Mesure |
 |---|---|
@@ -69,6 +98,18 @@ Du flux vidéo à la recommandation générée, le traitement se scinde en deux 
    - Interrogation de ChromaDB (recherche top-k, k=3 à 5)
    - Envoi du contexte récupéré + de la requête au LLM (Gemini ou Llama 3.1)
    - Publication de la recommandation générée sur le tableau de bord
+
+## Gestion des Erreurs Critiques
+
+Une application en production doit être résiliente. Le système prévoit une gestion de secours (mode dégradé) pour les cas critiques.
+
+### Scénario : Panne du service Vision
+**Si le service Vision (InsightFace) plante pendant une séance** ou si la caméra de l'étudiant dysfonctionne :
+1. L'application intercepte l'erreur technique (ex: timeout de l'API de vision).
+2. Le système bascule automatiquement en **mode dégradé (pointage manuel)**.
+3. L'étudiant reçoit un message l'invitant à s'adresser à l'enseignant.
+4. L'enseignant reçoit une notification sur son tableau de bord : *"Service de reconnaissance momentanément indisponible"*.
+5. L'enseignant a la possibilité, via son interface Streamlit, de pointer la présence de l'étudiant manuellement d'un simple clic pour ne pas bloquer le déroulement du cours.
 
 ## Modèle de données (diagramme de classes)
 

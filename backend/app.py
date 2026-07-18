@@ -2,6 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.auth.routes import router as auth_router
 from backend.sessions.routes import router as sessions_router
+from backend.vision.routes import router as vision_router
+from backend.attendance.routes import router as attendance_router
 
 app = FastAPI(
     title="SmartLearn-Presence RAG API",
@@ -22,6 +24,8 @@ app.add_middleware(
 # Enregistrement des routeurs de l'API avec le préfixe standardisé
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(sessions_router, prefix="/api/v1")
+app.include_router(vision_router, prefix="/api/v1")
+app.include_router(attendance_router, prefix="/api/v1")
 
 @app.get("/")
 def read_root():

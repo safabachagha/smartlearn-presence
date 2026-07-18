@@ -11,98 +11,110 @@ Deux systèmes de stockage complémentaires :
 ### `USERS`
 Centralise étudiants et enseignants via l'attribut `role` (authentification et consentement identiques pour les deux profils).
 
-| Champ | Type | Description |
-|---|---|---|
-| `id` | uuid | Identifiant unique |
-| `role` | string | `student` ou `teacher` |
-| `full_name` | string | Nom complet |
-| `email` | string | Adresse email |
-| `consent_given` | boolean | Consentement RGPD à la reconnaissance faciale |
-| `created_at` | timestamp | Date de création du compte |
+| Champ | Type | Description | Données de test |
+|---|---|---|---|
+| `id` | uuid | Identifiant unique | 5 |
+| `role` | string | `student` ou `teacher` | 5 |
+| `full_name` | string | Nom complet | 5 |
+| `email` | string | Adresse email | 5 |
+| `consent_given` | boolean | Consentement RGPD à la reconnaissance faciale | 5 |
+| `created_at` | timestamp | Date de création du compte | 5 |
 
 **Méthodes** : `Inscrire()`, `Connecter()`, `ModifierProfil()`, `DonnerConsentement()`
 
 ### `FACE_EMBEDDINGS`
 Isolée de `USERS` avec une cardinalité **0..1** : un utilisateur peut exister sans avoir consenti à la reconnaissance faciale. Cette isolation permet d'appliquer un chiffrement et une politique de suppression spécifiques à cette seule table.
 
-| Champ | Type | Description |
-|---|---|---|
-| `id` | uuid | Identifiant unique |
-| `user_id` | uuid | Référence vers `USERS` |
-| `embedding_encrypted` | bytea | Embedding facial chiffré (AES-256) |
-| `created_at` | timestamp | Date d'enregistrement |
+| Champ | Type | Description | Données de test |
+|---|---|---|---|
+| `id` | uuid | Identifiant unique | 1 |
+| `user_id` | uuid | Référence vers `USERS` | 1 |
+| `embedding_encrypted` | bytea | Embedding facial chiffré (AES-256) | 1 |
+| `created_at` | timestamp | Date d'enregistrement | 1 |
 
 **Méthodes** : `GenererEmbedding()`, `ComparerEmbedding()`, `SupprimerEmbedding()`
 
 ### `SESSIONS`
 Une séance de cours, enseignée par un `teacher_id`.
 
-| Champ | Type | Description |
-|---|---|---|
-| `id` | uuid | Identifiant unique |
-| `teacher_id` | uuid | Référence vers `USERS` (role=teacher) |
-| `title` | string | Titre de la séance |
-| `started_at` | timestamp | Début de séance |
-| `ended_at` | timestamp | Fin de séance |
-| `status` | string | Statut (en cours / terminée) |
+| Champ | Type | Description | Données de test |
+|---|---|---|---|
+| `id` | uuid | Identifiant unique | 2 |
+| `teacher_id` | uuid | Référence vers `USERS` (role=teacher) | 2 |
+| `title` | string | Titre de la séance | 2 |
+| `started_at` | timestamp | Début de séance | 2 |
+| `ended_at` | timestamp | Fin de séance | 2 |
+| `status` | string | Statut (en cours / terminée) | 2 |
 
 **Méthodes** : `DemarrerSeance()`, `TerminerSeance()`, `ConsulterStatut()`
 
 ### `ATTENDANCES`
 Une détection de présence pour un étudiant sur une séance donnée (0..* par séance et par étudiant).
 
-| Champ | Type | Description |
-|---|---|---|
-| `id` | uuid | Identifiant unique |
-| `session_id` | uuid | Référence vers `SESSIONS` |
-| `student_id` | uuid | Référence vers `USERS` |
-| `detected_at` | timestamp | Horodatage de détection |
-| `presence_rate` | float | Taux de présence |
-| `recognition_score` | float | Score de similarité (reconnaissance faciale) |
+| Champ | Type | Description | Données de test |
+|---|---|---|---|
+| `id` | uuid | Identifiant unique | 2 |
+| `session_id` | uuid | Référence vers `SESSIONS` | 2 |
+| `student_id` | uuid | Référence vers `USERS` | 2 |
+| `detected_at` | timestamp | Horodatage de détection | 2 |
+| `presence_rate` | float | Taux de présence | 2 |
+| `recognition_score` | float | Score de similarité (reconnaissance faciale) | 2 |
 
 **Méthodes** : `EnregistrerPresence()`, `ConsulterTauxPresence()`
 
 ### `ENGAGEMENT_RECORDS`
 Suivi temporel du score d'engagement d'un étudiant pendant une séance.
 
-| Champ | Type | Description |
-|---|---|---|
-| `id` | uuid | Identifiant unique |
-| `session_id` | uuid | Référence vers `SESSIONS` |
-| `student_id` | uuid | Référence vers `USERS` |
-| `recorded_at` | timestamp | Horodatage de mesure |
-| `presence_score` | float | Sous-score de présence du visage |
-| `gaze_score` | float | Sous-score de direction du regard |
-| `expression_score` | float | Sous-score d'expression faciale |
-| `engagement_score` | float | Score global pondéré |
+| Champ | Type | Description | Données de test |
+|---|---|---|---|
+| `id` | uuid | Identifiant unique | - |
+| `session_id` | uuid | Référence vers `SESSIONS` | - |
+| `student_id` | uuid | Référence vers `USERS` | - |
+| `recorded_at` | timestamp | Horodatage de mesure | - |
+| `presence_score` | float | Sous-score de présence du visage | - |
+| `gaze_score` | float | Sous-score de direction du regard | - |
+| `expression_score` | float | Sous-score d'expression faciale | - |
+| `engagement_score` | float | Score global pondéré | - |
 
 **Méthodes** : `EnregistrerScore()`, `CalculerEngagement()`
 
 ### `ENGAGEMENT_ALERTS`
 Une alerte de décrochage, déclenchée par une séance lorsque le score d'engagement chute sous le seuil critique.
 
-| Champ | Type | Description |
-|---|---|---|
-| `id` | uuid | Identifiant unique |
-| `session_id` | uuid | Référence vers `SESSIONS` |
-| `triggered_at` | timestamp | Horodatage de déclenchement |
-| `engagement_score` | float | Score ayant déclenché l'alerte |
-| `resolved_at` | timestamp | Horodatage de résolution (nullable) |
+| Champ | Type | Description | Données de test |
+|---|---|---|---|
+| `id` | uuid | Identifiant unique | - |
+| `session_id` | uuid | Référence vers `SESSIONS` | - |
+| `triggered_at` | timestamp | Horodatage de déclenchement | - |
+| `engagement_score` | float | Score ayant déclenché l'alerte | - |
+| `resolved_at` | timestamp | Horodatage de résolution (nullable) | - |
 
 **Méthodes** : `DeclencherAlerte()`, `ResoudreAlerte()`
 
 ### `RECOMMENDATIONS`
 Recommandation pédagogique générée par le pipeline RAG en fin de séance, avec traçabilité des sources utilisées.
 
-| Champ | Type | Description |
-|---|---|---|
-| `id` | uuid | Identifiant unique |
-| `session_id` | uuid | Référence vers `SESSIONS` |
-| `generated_at` | timestamp | Horodatage de génération |
-| `content` | text | Contenu de la recommandation |
-| `source_chunks` | jsonb | Passages de la base de connaissances utilisés comme contexte |
+| Champ | Type | Description | Données de test |
+|---|---|---|---|
+| `id` | uuid | Identifiant unique | - |
+| `session_id` | uuid | Référence vers `SESSIONS` | - |
+| `generated_at` | timestamp | Horodatage de génération | - |
+| `content` | text | Contenu de la recommandation | - |
+| `source_chunks` | jsonb | Passages de la base de connaissances utilisés comme contexte | - |
 
 **Méthodes** : `GenererRecommandation()`, `ConsulterRecommandations()`
+
+### `CONFIGS`
+Paramètres métier globaux de l'application (seuils, poids) stockés dynamiquement.
+
+| Champ | Type | Description | Données de test |
+|---|---|---|---|
+| `id` | uuid | Identifiant unique | 0 |
+| `key` | string | Clé de configuration unique (ex: 'rag_top_k') | 0 |
+| `value` | string | Valeur associée | 0 |
+| `description` | string | Description du paramètre | 0 |
+
+**Méthodes** : `GetConfig()`, `UpdateConfig()`
 
 ## Relations principales
 
@@ -115,6 +127,23 @@ Recommandation pédagogique générée par le pipeline RAG en fin de séance, av
 | `SESSIONS` déclenche `ENGAGEMENT_ALERTS` | 1 → 0..* |
 | `SESSIONS` produit `RECOMMENDATIONS` | 1 → 0..* |
 | `USERS`/`SESSIONS` génère `ENGAGEMENT_RECORDS` | 1 → 0..* |
+
+### Schéma Entité-Association (Simplifié)
+
+```mermaid
+erDiagram
+    USERS ||--o| FACE_EMBEDDINGS : "a un"
+    USERS ||--o{ SESSIONS : "enseigne"
+    USERS ||--o{ ATTENDANCES : "est présent"
+    USERS ||--o{ ENGAGEMENT_RECORDS : "mesuré par"
+    
+    SESSIONS ||--o{ ATTENDANCES : "contient"
+    SESSIONS ||--o{ ENGAGEMENT_RECORDS : "agrège"
+    SESSIONS ||--o{ ENGAGEMENT_ALERTS : "déclenche"
+    SESSIONS ||--o{ RECOMMENDATIONS : "génère"
+    
+    CONFIGS
+```
 
 > Niveau de modélisation logique : toutes les relations sont des associations simples, privilégiant la cardinalité et le sens de dépendance plutôt que des contraintes d'intégrité détaillées.
 

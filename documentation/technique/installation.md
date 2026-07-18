@@ -74,10 +74,19 @@ uvicorn backend.app:app --reload --port 8000
 DATABASE_URL=postgresql://postgres:VOTRE_MOT_DE_PASSE@localhost:5432/smartlearn
 SECRET_KEY=votre_cle_secrete_pour_jwt_tres_longue_et_aleatoire
 ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=30
+JWT_EXPIRE_MINUTES=30
 GEMINI_API_KEY=votre_cle_api_gemini
 CHROMA_DB_DIR=./data/chromadb
+ENCRYPTION_KEY_AES=votre_cle_aes_256_base64
 ```
+
+## Sécurité des données et Stockage
+
+Pour répondre aux exigences RGPD et aux bonnes pratiques de sécurité, l'application met en place les mécanismes suivants :
+
+* **Chiffrement au repos (AES-256)** : Les vecteurs biométriques (embeddings faciaux) ne sont jamais stockés en clair. Ils sont chiffrés en base de données à l'aide de l'algorithme AES-256 (`ENCRYPTION_KEY_AES`). En cas de fuite de la base de données, les visages ne peuvent pas être reconstitués sans la clé serveur.
+* **Hachage des mots de passe** : Les mots de passe sont hachés via `bcrypt` (bibliothèque `passlib`).
+* **Politique de session (JWT)** : L'authentification utilise des JSON Web Tokens avec une durée de vie strictement limitée à **30 minutes** (`JWT_EXPIRE_MINUTES=30`), adaptée à la durée typique d'un cours pour éviter les sessions fantômes.
 
 ## Structure du projet actuel
 

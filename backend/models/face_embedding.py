@@ -1,3 +1,4 @@
+import uuid
 from sqlalchemy import Column, DateTime, ForeignKey, LargeBinary, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
@@ -10,7 +11,7 @@ class FaceEmbedding(Base):
     """
     __tablename__ = "face_embeddings"
 
-    id = Column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, server_default=text("gen_random_uuid()"))
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
     embedding_encrypted = Column(LargeBinary, nullable=True) # Contiendra l'embedding chiffré en AES-256
     created_at = Column(DateTime, server_default=text("now()"))
