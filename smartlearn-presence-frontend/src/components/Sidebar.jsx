@@ -1,6 +1,6 @@
 import { NavLink } from "react-router-dom";
 import {
-  UserRound,
+  KeyRound,
   LayoutDashboard,
   ScanFace,
   Settings2,
@@ -8,23 +8,25 @@ import {
   X,
   Activity,
   Sparkles,
+  User,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import espritLogo from "../assets/esprit-logo.png";
 
 export const TEACHER_LINKS = [
-  { to: "/profil", label: "Profil", icon: UserRound },
+  { to: "/profil", label: "Profil", icon: User },
   { to: "/tableau-de-bord", label: "Tableau de bord", icon: LayoutDashboard },
   { to: "/engagement", label: "Engagement de la classe", icon: Activity },
   { to: "/configuration", label: "Configuration", icon: Settings2 },
 ];
 
 export const STUDENT_LINKS = [
-  { to: "/profil", label: "Profil", icon: UserRound },
+  { to: "/profil", label: "Profil", icon: User },
   { to: "/espace-etudiant", label: "Rejoindre un cours & RGPD", icon: ScanFace },
   { to: "/engagement", label: "Mon engagement", icon: Activity },
   { to: "/recommandations", label: "Recommandations IA", icon: Sparkles },
 ];
+
 
 export default function Sidebar({ open, onClose, isCollapsed }) {
   const { user, logout } = useAuth();

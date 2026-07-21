@@ -151,3 +151,25 @@ def reset_password(db: Session, user: User, new_password: str) -> User:
     db.commit()
     db.refresh(user)
     return user
+
+def change_user_password(db: Session, user: User, old_password: str, new_password: str) -> bool:
+    """
+    Vérifie l'ancien mot de passe de l'utilisateur connecté et applique le nouveau mot de passe haché.
+
+    Args:
+        db (Session): Session de base de données.
+        user (User): L'utilisateur connecté.
+        old_password (str): L'ancien mot de passe fourni en clair.
+        new_password (str): Le nouveau mot de passe à hacher.
+
+    Returns:
+        bool: True si la modification a réussi, False si l'ancien mot de passe est incorrect.
+    """
+    from backend.config.security import verify_password
+    if not verify_password(old_password, user.hashed_password):
+        return False
+    user.hashed_password = hash_password(new_password)
+    db.commit()
+    db.refresh(user)
+    return True
+

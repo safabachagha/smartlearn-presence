@@ -13,6 +13,8 @@ Toutes les routes de l'API sont préfixées par `/api/v1`.
 | `PATCH` | `/auth/me` | Mettre à jour des champs spécifiques du profil (Nom complet, email) | Oui |
 | `POST` | `/auth/forgot-password` | Demander un lien de réinitialisation de mot de passe (SMTP / Simulation) | Non |
 | `POST` | `/auth/reset-password` | Valider le nouveau mot de passe avec le jeton temporaire | Non |
+| `POST` | `/auth/change-password` | Changer le mot de passe de l'utilisateur connecté (ancien & nouveau) | Oui |
+
 
 ### Formats des Payloads - Auth
 

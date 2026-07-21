@@ -176,3 +176,57 @@ def test_get_profile_me():
     data = response.json()
     assert data["email"] == email
     assert data["full_name"] == "User Profil"
+
+
+def test_change_password_success():
+    """
+    Test de modification de mot de passe réussie par un utilisateur connecté.
+    """
+    email = "changepwd.ok@smartlearn.tn"
+    old_pwd = "OldPassword123!"
+    new_pwd = "NewPassword456!"
+
+    client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": old_pwd, "full_name": "Change Pwd", "role": "student"}
+    )
+
+    login_res = client.post("/api/v1/auth/login", data={"username": email, "password": old_pwd})
+    token = login_res.json()["access_token"]
+
+    change_res = client.post(
+        "/api/v1/auth/change-password",
+        json={"old_password": old_pwd, "new_password": new_pwd},
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert change_res.status_code == 200
+    assert change_res.json()["message"] == "Mot de passe modifié avec succès."
+
+    # Se connecter avec le nouveau mot de passe
+    new_login_res = client.post("/api/v1/auth/login", data={"username": email, "password": new_pwd})
+    assert new_login_res.status_code == 200
+
+
+def test_change_password_wrong_old():
+    """
+    Test d'échec de modification si l'ancien mot de passe est incorrect.
+    """
+    email = "changepwd.fail@smartlearn.tn"
+    pwd = "OldPassword123!"
+
+    client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": pwd, "full_name": "Change Pwd Fail", "role": "student"}
+    )
+
+    login_res = client.post("/api/v1/auth/login", data={"username": email, "password": pwd})
+    token = login_res.json()["access_token"]
+
+    change_res = client.post(
+        "/api/v1/auth/change-password",
+        json={"old_password": "WrongOldPassword", "new_password": "NewPassword456!"},
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert change_res.status_code == 400
+    assert change_res.json()["detail"] == "L'ancien mot de passe est incorrect."
+

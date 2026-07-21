@@ -35,10 +35,14 @@ Le tableau ci-dessous récapitule l'ensemble des modules et fonctionnalités dé
 | **Sécurité** | `backend/auth/email.py` | Création d'un service SMTP modulaire (Mail HTML réel + mode simulation dev) |
 | **Sécurité** | `backend/auth/crud.py` | Gestion des recherches e-mail insensibles à la casse (`func.lower`) |
 | **Base de Données** | `backend/models/user.py` | Ajout de la colonne `reset_token` (VARCHAR 255) dans PostgreSQL |
+| **Sécurité & Auth** | `backend/auth/routes.py`, `crud.py`, `schemas.py` | Endpoint `POST /auth/change-password` avec vérification bcrypt de l'ancien mot de passe |
+| **IHM & Compte** | `src/pages/ChangePasswordPage.jsx` | Écran dédié de changement de mot de passe (Ancien, Nouveau, Confirmation + masquage œil) |
+| **Ergonomie UI/UX** | `src/components/Topbar.jsx` | Menu utilisateur mis à jour avec l'icône de clé et l'option "Changer le mot de passe" |
 | **Profil Utilisateur** | `src/pages/ProfilePage.jsx` | Remplacement du bouton global par des icônes crayons d'édition inline |
 | **Ergonomie UI/UX** | `src/components/Sidebar.jsx` | Redesign de la sidebar (logo ESPRIT agrandi, suppression de la ligne sous le logo) |
 | **Ergonomie UI/UX** | `src/components/Layout.jsx` | Intégration du bouton chevron `<`/`>` sur la frontière de la sidebar sans clipping |
-| **IHM / Auth** | `src/pages/AuthPage.jsx` | Alignement haut/bas sur-mesure et symétrie visuelle de l'écran de connexion |
+| **IHM / Auth** | `src/pages/AuthPage.jsx` | Alignement haut/bas sur-mesure et illustration d'intelligence artificielle |
+
 
 ---
 
@@ -97,7 +101,8 @@ L'ensemble de la suite de tests automatisés (`pytest`) a été exécuté avec s
 ```bash
 venv\Scripts\python -m pytest tests/ -v
 ```
-**Résultat** : `11 passed` (100% de réussite sur l'authentification et le pipeline de vision).
+**Résultat** : `13 passed` (100% de réussite sur l'authentification, la modification du mot de passe et le pipeline de vision).
+
 
 ---
 

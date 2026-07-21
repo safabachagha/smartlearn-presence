@@ -86,3 +86,11 @@ class ResetPassword(BaseModel):
     """
     token: str = Field(..., description="Jeton de réinitialisation")
     new_password: str = Field(..., min_length=6, description="Nouveau mot de passe")
+
+class ChangePassword(BaseModel):
+    """
+    Schéma pour la modification du mot de passe par l'utilisateur connecté.
+    """
+    old_password: str = Field(..., description="Ancien mot de passe de l'utilisateur")
+    new_password: str = Field(..., min_length=6, description="Nouveau mot de passe (minimum 6 caractères)")
+

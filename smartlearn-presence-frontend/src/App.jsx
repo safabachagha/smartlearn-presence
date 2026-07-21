@@ -7,6 +7,7 @@ import StudentSpace from "./pages/StudentSpace";
 import SettingsPage from "./pages/SettingsPage";
 import EngagementPage from "./pages/EngagementPage";
 import RecommendationsPage from "./pages/RecommendationsPage";
+import ChangePasswordPage from "./pages/ChangePasswordPage";
 
 function Splash() {
   return (
@@ -52,6 +53,15 @@ export default function App() {
         element={
           <RequireAuth>
             <ProfilePage />
+          </RequireAuth>
+        }
+      />
+
+      <Route
+        path="/changer-mot-de-passe"
+        element={
+          <RequireAuth>
+            <ChangePasswordPage />
           </RequireAuth>
         }
       />

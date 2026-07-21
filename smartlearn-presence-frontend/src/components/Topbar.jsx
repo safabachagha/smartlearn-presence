@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Menu, ChevronDown, LogOut, UserRound, Search, Moon, Sun, Columns } from "lucide-react";
+import { Menu, ChevronDown, LogOut, UserRound, Search, Moon, Sun, Columns, KeyRound } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -101,11 +101,11 @@ export default function Topbar({ title, breadcrumb, onMenuClick, onSearchClick, 
                 <p className="text-[11px] text-muted truncate">{user?.email}</p>
               </div>
               <Link
-                to="/profil"
+                to="/changer-mot-de-passe"
                 onClick={() => setMenuOpen(false)}
                 className="flex items-center gap-2 px-4 py-2.5 text-[13px] text-body dark:text-white/80 hover:bg-sidebar dark:hover:bg-white/5"
               >
-                <UserRound size={15} /> Mon profil
+                <KeyRound size={15} /> Changer le mot de passe
               </Link>
               <button
                 onClick={logout}

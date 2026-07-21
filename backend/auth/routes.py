@@ -158,3 +158,27 @@ def reset_password(
         
     crud.reset_password(db=db, user=user, new_password=reset_data.new_password)
     return {"message": "Mot de passe réinitialisé avec succès."}
+
+@router.post("/change-password", status_code=status.HTTP_200_OK)
+def change_password(
+    change_data: schemas.ChangePassword,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Endpoint de modification du mot de passe pour l'utilisateur actuellement connecté.
+    Vérifie que l'ancien mot de passe est correct avant d'enregistrer le nouveau.
+    """
+    success = crud.change_user_password(
+        db=db,
+        user=current_user,
+        old_password=change_data.old_password,
+        new_password=change_data.new_password
+    )
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="L'ancien mot de passe est incorrect."
+        )
+    return {"message": "Mot de passe modifié avec succès."}
+
