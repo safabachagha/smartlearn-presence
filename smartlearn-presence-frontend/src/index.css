@@ -1,0 +1,60 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-white text-body antialiased dark:bg-darkbg dark:text-white/90;
+  font-family: "Inter", "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Visible keyboard focus everywhere — accessibility floor */
+:focus-visible {
+  outline: 2px solid #e31e24;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #e2e2e2;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #cfcfcf;
+}
+
+/* Reusable accent bar — the recurring ESPRIT-ARP signature: a thin red
+   rule that opens every primary surface (login card, page header, panel). */
+.accent-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e31e24 0%, #ff5a5f 100%);
+}

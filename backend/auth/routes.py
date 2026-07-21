@@ -1,3 +1,13 @@
+"""
+Module des routes FastAPI d'Authentification & Gestion des Comptes.
+Ce fichier expose les endpoints REST publics et sécurisés relatifs aux utilisateurs :
+- Inscription et Connexion JWT
+- Profil utilisateur (`/me`) et mise à jour granulaire (`PATCH /me`)
+- Consentement RGPD (`/consent`)
+- Demande de réinitialisation de mot de passe (`/forgot-password`)
+- Validation du nouveau mot de passe (`/reset-password`)
+"""
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -6,6 +16,8 @@ from backend.config.security import verify_password, create_access_token
 from backend.auth import crud, schemas
 from backend.auth.dependencies import get_current_user
 from backend.models.user import User
+from backend.auth.email import send_reset_password_email
+import secrets
 
 router = APIRouter(prefix="/auth", tags=["Authentification"])
 
@@ -13,15 +25,18 @@ router = APIRouter(prefix="/auth", tags=["Authentification"])
 def register(user_in: schemas.UserCreate, db: Session = Depends(get_db)):
     """
     Endpoint d'inscription d'un nouvel utilisateur (enseignant ou étudiant).
+
+    Contrôles effectués :
+    - Validation du rôle (doit être 'teacher' ou 'student').
+    - Vérification de l'unicité de l'adresse email (recherche insensible à la casse).
+    - Hachage sécurisé du mot de passe avec bcrypt.
     """
-    # Validation du rôle
     if user_in.role not in ["teacher", "student"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Le rôle doit être soit 'teacher', soit 'student'"
         )
 
-    # Vérification de l'unicité de l'email
     db_user = crud.get_user_by_email(db, email=user_in.email)
     if db_user:
         raise HTTPException(
@@ -34,8 +49,10 @@ def register(user_in: schemas.UserCreate, db: Session = Depends(get_db)):
 @router.post("/login", response_model=schemas.Token)
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     """
-    Endpoint de connexion. Renvoie un token JWT d'accès en cas de succès.
+    Endpoint de connexion sécurisé avec génération de jeton JWT.
+
     Le champ 'username' de OAuth2PasswordRequestForm correspond à l'email de l'utilisateur.
+    Le mot de passe en clair est vérifié par rapport au hash bcrypt stocké en base.
     """
     user = crud.get_user_by_email(db, email=form_data.username)
     if not user or not verify_password(form_data.password, user.hashed_password):
@@ -45,7 +62,6 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
             headers={"WWW-Authenticate": "Bearer"},
         )
         
-    # Création du payload du token avec l'email et le rôle pour faciliter les contrôles d'accès
     access_token = create_access_token(
         data={"sub": user.email, "role": user.role}
     )
@@ -54,7 +70,8 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 @router.get("/me", response_model=schemas.UserResponse)
 def get_me(current_user: User = Depends(get_current_user)):
     """
-    Endpoint sécurisé permettant de récupérer le profil de l'utilisateur connecté.
+    Endpoint sécurisé permettant de récupérer les informations complètes du profil
+    de l'utilisateur actuellement authentifié via son Bearer Token JWT.
     """
     return current_user
 
@@ -65,7 +82,8 @@ def update_consent(
     db: Session = Depends(get_db)
 ):
     """
-    Endpoint sécurisé permettant à un utilisateur (étudiant) d'accorder ou de révoquer son consentement RGPD.
+    Endpoint sécurisé permettant à un étudiant d'accorder ou de révoquer son consentement RGPD
+    pour la captation et l'analyse faciale. En cas de révocation, l'embedding est automatiquement supprimé.
     """
     if current_user.role != "student" and consent_data.consent:
         raise HTTPException(
@@ -74,3 +92,69 @@ def update_consent(
         )
         
     return crud.update_user_consent(db=db, user=current_user, consent=consent_data.consent)
+
+@router.patch("/me", response_model=schemas.UserResponse)
+def update_me(
+    update_data: schemas.UserUpdate, 
+    current_user: User = Depends(get_current_user), 
+    db: Session = Depends(get_db)
+):
+    """
+    Endpoint sécurisé de mise à jour granulaire du profil utilisateur (Nom complet, email).
+    Vérifie l'unicité de la nouvelle adresse email si celle-ci est modifiée.
+    """
+    if update_data.email and update_data.email != current_user.email:
+        existing_user = crud.get_user_by_email(db, email=update_data.email)
+        if existing_user:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cette adresse email est déjà utilisée par un autre compte."
+            )
+            
+    return crud.update_user(db=db, user=current_user, update_data=update_data.model_dump(exclude_unset=True))
+
+@router.post("/forgot-password", status_code=status.HTTP_200_OK)
+def forgot_password(
+    forgot_data: schemas.ForgotPassword,
+    db: Session = Depends(get_db)
+):
+    """
+    Endpoint de demande de réinitialisation de mot de passe.
+    Génère un jeton cryptographique aléatoire sécurisé, le stocke temporairement en base,
+    et déclenche l'envoi d'un e-mail via le service SMTP (`send_reset_password_email`).
+    En environnement local sans SMTP, bascule en simulation dev dans la console.
+    """
+    user = crud.get_user_by_email(db, email=forgot_data.email)
+    if not user:
+        return {"message": "Si cette adresse email existe, un lien de réinitialisation a été envoyé."}
+    
+    token = secrets.token_urlsafe(32)
+    crud.set_password_reset_token(db=db, user=user, token=token)
+    
+    sent_real = send_reset_password_email(email_to=user.email, token=token)
+    
+    return {
+        "message": "Un lien de réinitialisation a été généré.",
+        "sent_real": sent_real,
+        "dev_reset_link": f"/reset-password?token={token}"
+    }
+
+@router.post("/reset-password", status_code=status.HTTP_200_OK)
+def reset_password(
+    reset_data: schemas.ResetPassword,
+    db: Session = Depends(get_db)
+):
+    """
+    Endpoint de finalisation de réinitialisation de mot de passe.
+    Vérifie la validité du jeton `reset_token`, applique le nouveau mot de passe haché par bcrypt,
+    et invalide immédiatement le jeton.
+    """
+    user = crud.get_user_by_reset_token(db, token=reset_data.token)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Jeton invalide ou expiré"
+        )
+        
+    crud.reset_password(db=db, user=user, new_password=reset_data.new_password)
+    return {"message": "Mot de passe réinitialisé avec succès."}

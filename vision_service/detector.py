@@ -27,9 +27,9 @@ logger = logging.getLogger(__name__)
 YOLO_MODEL_PATH = os.getenv("YOLO_MODEL_PATH", "./data/models/yolov8n-face.pt")
 YOLO_CONFIDENCE_THRESHOLD = float(os.getenv("YOLO_CONFIDENCE_THRESHOLD", "0.50"))
 
-# URL de téléchargement du modèle yolov8n-face (repo communautaire, le plus utilisé)
+# URL de téléchargement du modèle yolov8n-face (ElenaRyumina/MASAI_models sur Hugging Face)
 YOLO_FACE_MODEL_URL = (
-    "https://github.com/akanametov/yolov8-face/releases/download/v0.0.0/yolov8n-face.pt"
+    "https://huggingface.co/ElenaRyumina/MASAI_models/resolve/main/yolov8n-face.pt"
 )
 
 

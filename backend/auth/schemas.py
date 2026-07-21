@@ -66,3 +66,23 @@ class ConsentUpdate(BaseModel):
     Schéma pour la mise à jour du consentement RGPD.
     """
     consent: bool = Field(..., description="True pour accepter la reconnaissance faciale, False pour la refuser")
+
+class UserUpdate(BaseModel):
+    """
+    Schéma pour la mise à jour du profil utilisateur.
+    """
+    full_name: Optional[str] = Field(None, min_length=2, description="Nouveau nom complet de l'utilisateur")
+    email: Optional[EmailStr] = Field(None, description="Nouvelle adresse e-mail")
+
+class ForgotPassword(BaseModel):
+    """
+    Schéma pour la demande de réinitialisation de mot de passe.
+    """
+    email: EmailStr = Field(..., description="Adresse email de l'utilisateur")
+
+class ResetPassword(BaseModel):
+    """
+    Schéma pour la définition du nouveau mot de passe.
+    """
+    token: str = Field(..., description="Jeton de réinitialisation")
+    new_password: str = Field(..., min_length=6, description="Nouveau mot de passe")

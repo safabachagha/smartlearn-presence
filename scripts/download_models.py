@@ -27,7 +27,7 @@ MODELS_DIR = "./data/models"
 
 YOLO_FACE_MODEL = {
     "filename": "yolov8n-face.pt",
-    "url": "https://github.com/akanametov/yolov8-face/releases/download/v0.0.0/yolov8n-face.pt",
+    "url": "https://huggingface.co/ElenaRyumina/MASAI_models/resolve/main/yolov8n-face.pt",
     "description": "YOLOv8 nano — détection de visages (6 MB)",
 }
 

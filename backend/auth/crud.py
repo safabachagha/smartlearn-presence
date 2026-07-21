@@ -1,4 +1,10 @@
+"""
+Module de gestion des opérations CRUD (Create, Read, Update, Delete) pour l'authentification.
+Ce fichier rassemble toutes les interactions avec la base de données PostgreSQL relatives aux utilisateurs.
+"""
+
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from uuid import UUID
 from backend.models.user import User
 from backend.auth.schemas import UserCreate
@@ -6,19 +12,41 @@ from backend.config.security import hash_password
 
 def get_user_by_email(db: Session, email: str) -> User:
     """
-    Récupère un utilisateur en base via son adresse email.
+    Récupère un utilisateur en base de données via son adresse email.
+    La recherche est rendue insensible à la casse grâce à `func.lower`.
+
+    Args:
+        db (Session): Session de base de données SQLAlchemy.
+        email (str): Adresse e-mail de l'utilisateur à rechercher.
+
+    Returns:
+        User: Objet modèle User s'il existe, sinon None.
     """
-    return db.query(User).filter(User.email == email).first()
+    return db.query(User).filter(func.lower(User.email) == func.lower(email)).first()
 
 def get_user_by_id(db: Session, user_id: UUID) -> User:
     """
-    Récupère un utilisateur en base via son ID unique.
+    Récupère un utilisateur en base via son identifiant unique (UUID).
+
+    Args:
+        db (Session): Session de base de données SQLAlchemy.
+        user_id (UUID): Clé primaire UUID de l'utilisateur.
+
+    Returns:
+        User: Objet modèle User s'il existe, sinon None.
     """
     return db.query(User).filter(User.id == user_id).first()
 
 def create_user(db: Session, user_in: UserCreate) -> User:
     """
     Crée un nouvel utilisateur en base de données avec hachage sécurisé du mot de passe.
+
+    Args:
+        db (Session): Session de base de données SQLAlchemy.
+        user_in (UserCreate): Schéma Pydantic contenant les informations de création.
+
+    Returns:
+        User: Nouvel utilisateur créé et rafraîchi depuis la base de données.
     """
     hashed_pwd = hash_password(user_in.password)
     db_user = User(
@@ -26,7 +54,7 @@ def create_user(db: Session, user_in: UserCreate) -> User:
         hashed_password=hashed_pwd,
         full_name=user_in.full_name,
         role=user_in.role,
-        consent_given=False # Le consentement est à FALSE par défaut à l'inscription
+        consent_given=False # Le consentement est à FALSE par défaut à l'inscription (RGPD)
     )
     db.add(db_user)
     db.commit()
@@ -35,14 +63,91 @@ def create_user(db: Session, user_in: UserCreate) -> User:
 
 def update_user_consent(db: Session, user: User, consent: bool) -> User:
     """
-    Met à jour le consentement de l'étudiant à la reconnaissance faciale (RGPD).
+    Met à jour le consentement de l'étudiant à la reconnaissance faciale (Conformité RGPD).
+    Si l'étudiant révoque son consentement, son empreinte faciale (embedding) est automatiquement supprimée.
+
+    Args:
+        db (Session): Session de base de données SQLAlchemy.
+        user (User): L'utilisateur concerné.
+        consent (bool): Statut du consentement (True pour accorder, False pour révoquer).
+
+    Returns:
+        User: Utilisateur mis à jour.
     """
     user.consent_given = consent
     
-    # Si l'étudiant révoque son consentement, on supprime son embedding facial par sécurité
     if not consent and user.face_embedding:
         db.delete(user.face_embedding)
         
+    db.commit()
+    db.refresh(user)
+    return user
+
+def update_user(db: Session, user: User, update_data: dict) -> User:
+    """
+    Met à jour dynamiquement les informations du profil utilisateur (ex: nom complet, email).
+
+    Args:
+        db (Session): Session de base de données SQLAlchemy.
+        user (User): Instance de l'utilisateur à modifier.
+        update_data (dict): Dictionnaire des champs à mettre à jour.
+
+    Returns:
+        User: Instance utilisateur mise à jour et persistée.
+    """
+    for field, value in update_data.items():
+        if value is not None:
+            setattr(user, field, value)
+    
+    db.commit()
+    db.refresh(user)
+    return user
+
+def set_password_reset_token(db: Session, user: User, token: str) -> User:
+    """
+    Assigne un jeton temporaire de réinitialisation de mot de passe à l'utilisateur.
+
+    Args:
+        db (Session): Session de base de données SQLAlchemy.
+        user (User): Utilisateur faisant la demande.
+        token (str): Jeton cryptographique généré de manière sécurisée.
+
+    Returns:
+        User: Utilisateur mis à jour avec son jeton de réinitialisation.
+    """
+    user.reset_token = token
+    db.commit()
+    db.refresh(user)
+    return user
+
+def get_user_by_reset_token(db: Session, token: str) -> User:
+    """
+    Récupère un utilisateur en base de données via son jeton temporaire de réinitialisation.
+
+    Args:
+        db (Session): Session de base de données SQLAlchemy.
+        token (str): Jeton temporaire de réinitialisation.
+
+    Returns:
+        User: Utilisateur correspondant si le jeton existe, sinon None.
+    """
+    return db.query(User).filter(User.reset_token == token).first()
+
+def reset_password(db: Session, user: User, new_password: str) -> User:
+    """
+    Réinitialise le mot de passe de l'utilisateur avec un nouveau mot de passe haché par bcrypt
+    et invalide le jeton temporaire de réinitialisation (`reset_token = None`).
+
+    Args:
+        db (Session): Session de base de données SQLAlchemy.
+        user (User): Utilisateur réinitialisant son mot de passe.
+        new_password (str): Nouveau mot de passe en clair à hacher.
+
+    Returns:
+        User: Utilisateur mis à jour.
+    """
+    user.hashed_password = hash_password(new_password)
+    user.reset_token = None
     db.commit()
     db.refresh(user)
     return user
