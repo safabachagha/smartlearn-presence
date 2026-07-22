@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from sqlalchemy.orm import Session
 from uuid import UUID
 from datetime import datetime
+from pydantic import BaseModel
 from backend.config.database import get_db
 from backend.auth.dependencies import get_current_teacher, get_current_student, get_current_user
 from backend.models.user import User
@@ -83,7 +84,7 @@ def get_my_sessions_history(
     return crud.get_teacher_sessions(db=db, teacher_id=current_teacher.id)
 
 
-@router.get("/{session_id}", response_model=schemas.SessionResponse)
+@router.get("/{session_id}", response_model=schemas.SessionDetailResponse)
 def get_session_detail(
     session_id: UUID,
     db: Session = Depends(get_db),
@@ -98,7 +99,108 @@ def get_session_detail(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Séance introuvable."
         )
-    return db_session
+    attendances_list = []
+    for att in db_session.attendances:
+        attendances_list.append({
+            "id": att.id,
+            "detected_at": att.detected_at,
+            "presence_rate": att.presence_rate,
+            "recognition_score": att.recognition_score,
+            "student": {
+                "id": att.student.id,
+                "full_name": att.student.full_name,
+                "email": att.student.email,
+                "photo_url": att.snapshot_url or att.student.photo_url,
+            }
+        })
+        
+    return {
+        "id": db_session.id,
+        "teacher_id": db_session.teacher_id,
+        "title": db_session.title,
+        "status": db_session.status,
+        "started_at": db_session.started_at,
+        "ended_at": db_session.ended_at,
+        "created_at": db_session.created_at,
+        "attendances": attendances_list
+    }
+
+
+class ManualAttendRequest(BaseModel):
+    email: str
+
+
+@router.post("/{session_id}/manual-attend")
+def manual_attend(
+    session_id: UUID,
+    body: ManualAttendRequest,
+    db: Session = Depends(get_db),
+    current_teacher: User = Depends(get_current_teacher)
+):
+    """
+    [ENSEIGNANT — MODE DÉGRADÉ] Valide manuellement la présence d'un étudiant
+    identifié par son email, lorsque le service Vision (InsightFace) est indisponible.
+    
+    Scénario d'erreur critique :
+    Si InsightFace plante en plein cours → l'enseignant saisit l'email de l'étudiant
+    présent physiquement et valide sa présence sans reconnaissance faciale.
+    """
+    # 1. Vérifier que la séance est active et appartient à cet enseignant
+    db_session = db.query(SessionModel).filter(
+        SessionModel.id == session_id,
+        SessionModel.teacher_id == current_teacher.id
+    ).first()
+    if not db_session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Séance introuvable ou vous n'en êtes pas l'enseignant responsable."
+        )
+    if db_session.status != "active":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="La séance doit être active pour valider une présence."
+        )
+
+    # 2. Trouver l'étudiant par email
+    student = db.query(User).filter(
+        User.email == body.email.strip(),
+        User.role == "student"
+    ).first()
+    if not student:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Aucun étudiant trouvé avec l'email : {body.email}"
+        )
+
+    # 3. Éviter les doublons
+    existing = db.query(Attendance).filter(
+        Attendance.session_id == session_id,
+        Attendance.student_id == student.id
+    ).first()
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"La présence de {student.full_name} ({body.email}) est déjà enregistrée pour cette séance."
+        )
+
+    # 4. Créer l'enregistrement de présence (sans score biométrique — mode dégradé)
+    db_attendance = Attendance(
+        session_id=session_id,
+        student_id=student.id,
+        presence_rate=1.0,
+        recognition_score=None  # Aucune reconnaissance faciale en mode dégradé
+    )
+    db.add(db_attendance)
+    db.commit()
+    db.refresh(db_attendance)
+
+    return {
+        "success": True,
+        "message": f"Présence de {student.full_name} ({body.email}) validée manuellement (mode dégradé).",
+        "student_id": str(student.id),
+        "attendance_id": str(db_attendance.id),
+        "mode": "degraded"
+    }
 
 
 # =====================================================================
@@ -135,6 +237,9 @@ async def join_session(
     5. Compare les deux empreintes (similarité cosinus).
     6. Si le score est >= 0.6, l'étudiant est enregistré comme présent.
     """
+    import time
+    start_time = time.perf_counter()
+
     # 1. Vérifier si la séance existe et est active
     db_session = db.query(SessionModel).filter(SessionModel.id == session_id).first()
     if not db_session:
@@ -166,7 +271,7 @@ async def join_session(
     # 4. Lecture et traitement de la photo webcam
     image_bytes = await file.read()
     try:
-        current_embedding = extract_face_embedding(image_bytes)
+        current_embedding = await extract_face_embedding(image_bytes)
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -202,6 +307,9 @@ async def join_session(
         Attendance.student_id == current_student.id
     ).first()
 
+    import os
+    os.makedirs("uploads/attendances", exist_ok=True)
+
     if not db_attendance:
         db_attendance = Attendance(
             session_id=session_id,
@@ -212,10 +320,24 @@ async def join_session(
         db.add(db_attendance)
         db.commit()
         db.refresh(db_attendance)
+
+    # Sauvegarder la photo instantanée de présence
+    snapshot_filename = f"{db_attendance.id}.jpg"
+    snapshot_path = os.path.join("uploads", "attendances", snapshot_filename)
+    with open(snapshot_path, "wb") as f:
+        f.write(image_bytes)
+
+    db_attendance.snapshot_url = f"/uploads/attendances/{snapshot_filename}"
+    db.add(db_attendance)
+    db.commit()
         
+    latency = time.perf_counter() - start_time
+    
     return {
         "success": True,
-        "message": f"Identité validée avec succès (score: {similarity_score:.2f}). Vous avez rejoint la séance.",
-        "detected_at": db_attendance.detected_at
+        "message": f"Présence validée avec succès ! (Score: {similarity_score*100:.1f}% | Latence: {latency:.2f}s)",
+        "detected_at": db_attendance.detected_at,
+        "latency": latency,
+        "precision": similarity_score
     }
 

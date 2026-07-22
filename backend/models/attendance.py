@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, DateTime, ForeignKey, Float, text
+from sqlalchemy import Column, DateTime, ForeignKey, Float, String, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 from backend.config.database import Base
@@ -17,6 +17,7 @@ class Attendance(Base):
     detected_at = Column(DateTime, server_default=text("now()"))
     presence_rate = Column(Float, nullable=True) # Pourcentage de présence sur la séance
     recognition_score = Column(Float, nullable=True) # Score de similarité cosinus calculé
+    snapshot_url = Column(String(255), nullable=True) # Photo capturée au moment de la validation
 
     # Relations ORM
     session = relationship("Session", backref="attendances")

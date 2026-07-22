@@ -1,18 +1,21 @@
-import { useState } from "react";
-import { CheckCircle2, Mail, ShieldCheck, UserRound, CalendarDays, Edit2, X, Save } from "lucide-react";
+import { useState, useRef } from "react";
+import { CheckCircle2, Mail, ShieldCheck, UserRound, CalendarDays, Edit2, X, Save, Camera, Trash2, Loader2 } from "lucide-react";
 import Layout from "../components/Layout";
 import Card from "../components/Card";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { api } from "../lib/api";
+import { api, getBackendHost } from "../lib/api";
 
 export default function ProfilePage() {
   const { user, refreshUser, token } = useAuth();
   const toast = useToast();
+  const fileInputRef = useRef(null);
   
   const [editingField, setEditingField] = useState(null); // 'name', 'email', or null
   const [editValue, setEditValue] = useState("");
   const [loading, setLoading] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [deletingAvatar, setDeletingAvatar] = useState(false);
 
   const handleEditClick = (field, currentValue) => {
     setEditingField(field);
@@ -43,15 +46,98 @@ export default function ProfilePage() {
     }
   };
 
+  const handleAvatarFileSelect = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingAvatar(true);
+    try {
+      await api.uploadAvatar(file, token);
+      await refreshUser();
+      toast.success("Photo de profil mise à jour avec succès !");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Échec du téléversement de la photo.");
+    } finally {
+      setUploadingAvatar(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleAvatarDelete = async () => {
+    if (!window.confirm("Voulez-vous vraiment supprimer votre photo de profil ?")) return;
+    setDeletingAvatar(true);
+    try {
+      await api.deleteAvatar(token);
+      await refreshUser();
+      toast.success("Photo de profil supprimée.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Échec de la suppression.");
+    } finally {
+      setDeletingAvatar(false);
+    }
+  };
+
   return (
     <Layout title="Votre profil utilisateur" breadcrumb="Profil">
       <div className="grid md:grid-cols-[1fr_1.4fr] gap-6">
         <Card>
           <div className="flex flex-col items-center text-center py-4">
-            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-primary text-white text-2xl font-bold">
-              {user?.full_name?.[0]?.toUpperCase() || "?"}
-            </span>
-            <h3 className="mt-4 text-lg font-bold text-ink dark:text-white">{user?.full_name}</h3>
+            {/* Input fichier caché pour l'upload d'avatar */}
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleAvatarFileSelect}
+              accept="image/*"
+              className="hidden"
+            />
+
+            <div className="relative group">
+              {user?.photo_url ? (
+                <img
+                  src={`${getBackendHost()}${user.photo_url}`}
+                  alt="Photo de profil"
+                  className="h-24 w-24 rounded-full object-cover border-2 border-line shadow-sm"
+                />
+              ) : (
+                <span className="flex h-24 w-24 items-center justify-center rounded-full bg-primary text-white text-3xl font-bold">
+                  {user?.full_name?.[0]?.toUpperCase() || "?"}
+                </span>
+              )}
+
+              {/* Overlay / Bouton pour modifier la photo */}
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingAvatar || deletingAvatar}
+                className="absolute bottom-0 right-0 p-2 bg-primary text-white rounded-full shadow-md hover:bg-primary-dark transition-colors focus:outline-none disabled:opacity-50"
+                title="Modifier la photo de profil"
+              >
+                {uploadingAvatar ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
+              </button>
+            </div>
+
+            {/* Actions sur la photo */}
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingAvatar || deletingAvatar}
+                className="text-[12px] font-semibold text-primary hover:underline"
+              >
+                {user?.photo_url ? "Changer de photo" : "Ajouter une photo"}
+              </button>
+              {user?.photo_url && (
+                <>
+                  <span className="text-muted text-[12px]">•</span>
+                  <button
+                    onClick={handleAvatarDelete}
+                    disabled={uploadingAvatar || deletingAvatar}
+                    className="text-[12px] font-semibold text-danger-text hover:underline flex items-center gap-1"
+                  >
+                    <Trash2 size={12} /> Supprimer
+                  </button>
+                </>
+              )}
+            </div>
+
+            <h3 className="mt-3 text-lg font-bold text-ink dark:text-white">{user?.full_name}</h3>
             <p className="text-sm text-muted">{user?.email}</p>
             <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-success-bg text-success-text px-3 py-1 text-xs font-bold">
               <CheckCircle2 size={13} /> Compte actif

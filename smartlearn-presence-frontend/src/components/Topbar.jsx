@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { Menu, ChevronDown, LogOut, UserRound, Search, Moon, Sun, Columns, KeyRound } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { getBackendHost } from "../lib/api";
 import { useTheme } from "../context/ThemeContext";
 
 const ACADEMIC_YEAR = "2026/2027";
@@ -89,9 +90,17 @@ export default function Topbar({ title, breadcrumb, onMenuClick, onSearchClick, 
             onClick={() => setMenuOpen((v) => !v)}
             className="flex items-center gap-2 rounded-full border border-line dark:border-darkline pl-1 pr-2.5 py-1 hover:bg-sidebar dark:hover:bg-darksurface transition-colors"
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-white text-[12px] font-bold">
-              {user?.full_name?.[0]?.toUpperCase() || "?"}
-            </span>
+            {user?.photo_url ? (
+              <img
+                src={`${getBackendHost()}${user.photo_url}`}
+                alt="Photo"
+                className="h-7 w-7 rounded-full object-cover"
+              />
+            ) : (
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-white text-[12px] font-bold">
+                {user?.full_name?.[0]?.toUpperCase() || "?"}
+              </span>
+            )}
             <ChevronDown size={14} className="text-muted" />
           </button>
           {menuOpen && (

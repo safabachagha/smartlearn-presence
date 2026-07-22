@@ -35,7 +35,20 @@ class UserResponse(BaseModel):
     role: str
     is_active: bool
     consent_given: bool
+    photo_url: Optional[str] = None
+    has_face: bool = False  # True si l'étudiant a déjà enregistré son empreinte faciale
     created_at: datetime
+
+    @classmethod
+    def model_validate(cls, obj, *args, **kwargs):
+        """
+        Surcharge de model_validate pour calculer automatiquement le champ
+        `has_face` en vérifiant la relation face_embedding de l'objet ORM.
+        """
+        instance = super().model_validate(obj, *args, **kwargs)
+        if hasattr(obj, 'face_embedding'):
+            instance.has_face = obj.face_embedding is not None
+        return instance
 
     class Config:
         from_attributes = True # Permet de lire des objets ORM SQLAlchemy directement

@@ -32,3 +32,28 @@ class SessionResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+class AttendanceStudent(BaseModel):
+    id: UUID
+    full_name: str
+    email: str
+    photo_url: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+class AttendanceResponse(BaseModel):
+    id: UUID
+    detected_at: datetime
+    presence_rate: Optional[float] = None
+    recognition_score: Optional[float] = None
+    student: AttendanceStudent
+
+    class Config:
+        from_attributes = True
+
+class SessionDetailResponse(SessionResponse):
+    attendances: list[AttendanceResponse] = []
+
+    class Config:
+        from_attributes = True

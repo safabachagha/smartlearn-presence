@@ -1,4 +1,5 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
 import {
   KeyRound,
   LayoutDashboard,
@@ -11,6 +12,7 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { api } from "../lib/api";
 import espritLogo from "../assets/esprit-logo.png";
 
 export const TEACHER_LINKS = [
@@ -29,8 +31,40 @@ export const STUDENT_LINKS = [
 
 
 export default function Sidebar({ open, onClose, isCollapsed }) {
-  const { user, logout } = useAuth();
+  const { user, token, logout } = useAuth();
   const links = user?.role === "teacher" ? TEACHER_LINKS : STUDENT_LINKS;
+  const location = useLocation();
+  const [hasNewActiveCourse, setHasNewActiveCourse] = useState(false);
+
+  useEffect(() => {
+    if (user?.role !== "student" || !user?.consent_given) return;
+    let isMounted = true;
+    const checkActive = async () => {
+      // Si l'étudiant est déjà sur la page Espace Étudiant, ne pas afficher la notif sidebar (laisser l'onglet gérer)
+      if (location.pathname.startsWith("/espace-etudiant")) {
+        if (isMounted) setHasNewActiveCourse(false);
+        return;
+      }
+      try {
+        const [activeData, attendanceData] = await Promise.all([
+          api.activeSessions(token),
+          api.myAttendance(token).catch(() => []),
+        ]);
+        if (!isMounted) return;
+        const validatedIds = Array.isArray(attendanceData) ? attendanceData.map((att) => String(att.session_id)) : [];
+        const hasUnjoined = Array.isArray(activeData) && activeData.some((s) => !validatedIds.includes(String(s.id)));
+        setHasNewActiveCourse(hasUnjoined);
+      } catch {
+        /* silencieux */
+      }
+    };
+    checkActive();
+    const interval = setInterval(checkActive, 5000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [user, token, location.pathname]);
 
   return (
     <>
@@ -99,6 +133,12 @@ export default function Sidebar({ open, onClose, isCollapsed }) {
             >
               <Icon size={18} className="shrink-0" />
               {!isCollapsed && <span className="truncate">{label}</span>}
+              {to === "/espace-etudiant" && hasNewActiveCourse && (
+                <span className="relative flex h-2.5 w-2.5 ml-1 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-600"></span>
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>

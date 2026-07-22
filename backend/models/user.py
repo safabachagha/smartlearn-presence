@@ -19,6 +19,8 @@ class User(Base):
     is_active = Column(Boolean, default=True)
     consent_given = Column(Boolean, default=False) # Consentement RGPD pour les étudiants
     reset_token = Column(String(255), nullable=True) # Token pour réinitialiser le mot de passe
+    photo_url = Column(String(255), nullable=True) # URL vers la photo de profil
+
     created_at = Column(DateTime, server_default=text("now()"))
 
     # Relations ORM

@@ -14,7 +14,7 @@ const RING = {
  * ou par téléversement de fichier en repli. Utilisé pour l'enrôlement biométrique
  * et pour le pointage de présence.
  */
-export default function ScanCapture({ status = "idle", statusMessage, onCapture, onReset, disabled }) {
+export default function ScanCapture({ status = "idle", statusMessage, onCapture, onReset, disabled, onConfirm, confirmText }) {
   const [mode, setMode] = useState("camera");
   const [streamActive, setStreamActive] = useState(false);
   const [previewUrl, setPreviewUrl] = useState(null);
@@ -200,25 +200,37 @@ export default function ScanCapture({ status = "idle", statusMessage, onCapture,
         </p>
       )}
 
-      <div className="flex gap-2">
+      <div className="flex justify-center gap-3">
         {!previewUrl && mode === "camera" && streamActive && (
           <button
             type="button"
             disabled={disabled}
             onClick={handleShoot}
-            className="flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-white hover:bg-primary-dark transition-colors disabled:opacity-50"
+            className="flex items-center justify-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-sm font-bold text-white hover:bg-primary-dark transition-colors disabled:opacity-50"
           >
-            <Camera size={16} /> Capturer
+            <Camera size={18} /> Capturer
           </button>
         )}
         {previewUrl && status !== "scanning" && (
-          <button
-            type="button"
-            onClick={retake}
-            className="flex items-center gap-2 rounded-lg border border-line px-4 py-2.5 text-sm font-semibold text-body hover:bg-sidebar transition-colors"
-          >
-            <RotateCcw size={15} /> Reprendre
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={retake}
+              className="flex items-center justify-center gap-2 rounded-lg border border-line px-5 py-2.5 text-sm font-bold text-body hover:bg-sidebar transition-colors"
+            >
+              <RotateCcw size={16} /> Reprendre
+            </button>
+            {onConfirm && status !== "success" && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={onConfirm}
+                className="flex items-center justify-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-sm font-bold text-white hover:bg-primary-dark transition-colors disabled:opacity-50"
+              >
+                {confirmText || "Valider"}
+              </button>
+            )}
+          </>
         )}
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import {
   PlusCircle,
   Play,
@@ -9,13 +9,14 @@ import {
   AlertTriangle,
   ChevronDown,
   RefreshCcw,
+  X,
 } from "lucide-react";
 import Layout from "../components/Layout";
 import Card from "../components/Card";
 import Badge from "../components/Badge";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { api } from "../lib/api";
+import { api, getBackendHost } from "../lib/api";
 
 export default function TeacherDashboard() {
   const { token } = useAuth();
@@ -156,6 +157,39 @@ function SessionRow({ session, token, onChanged }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [attendeeCount, setAttendeeCount] = useState(0);
+  const [hasUnread, setHasUnread] = useState(false);
+
+  // Vérifier périodiquement s'il y a des étudiants inscrits à cette séance active
+  useEffect(() => {
+    if (session.status !== "active") return;
+    let isMounted = true;
+    const checkAttendees = async () => {
+      try {
+        const detail = await api.sessionDetail(session.id, token);
+        const count = detail?.attendances?.length || 0;
+        if (isMounted) {
+          if (count > attendeeCount && !expanded) {
+            setHasUnread(true);
+          }
+          setAttendeeCount(count);
+        }
+      } catch {
+        /* silencieux */
+      }
+    };
+    checkAttendees();
+    const interval = setInterval(checkAttendees, 5000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [session.id, session.status, token, attendeeCount, expanded]);
+
+  const toggleExpand = () => {
+    setExpanded((v) => !v);
+    setHasUnread(false);
+  };
 
   const start = async () => {
     setBusy(true);
@@ -215,10 +249,16 @@ function SessionRow({ session, token, onChanged }) {
               <Square size={14} /> Terminer le cours
             </button>
             <button
-              onClick={() => setExpanded((v) => !v)}
-              className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-[13px] font-semibold text-body hover:bg-sidebar transition-colors"
+              onClick={toggleExpand}
+              className="relative flex items-center gap-1.5 rounded-lg px-4 py-2 text-[13px] font-semibold text-body hover:bg-sidebar transition-colors"
             >
-              <Users size={14} /> Étudiants connectés
+              <Users size={14} /> Étudiants connectés ({attendeeCount})
+              {hasUnread && (
+                <span className="relative flex h-2.5 w-2.5 ml-0.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-600"></span>
+                </span>
+              )}
               <ChevronDown size={14} className={`transition-transform ${expanded ? "rotate-180" : ""}`} />
             </button>
           </>
@@ -235,6 +275,10 @@ function LiveAttendance({ sessionId, token }) {
   const [detail, setDetail] = useState(null);
   const [degraded, setDegraded] = useState(false);
   const [manualEmail, setManualEmail] = useState("");
+  const [manualSuccess, setManualSuccess] = useState("");
+  const [manualLoading, setManualLoading] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState(null);
+  const prevDegradedRef = useRef(null); // null = premier chargement
 
   const poll = useCallback(async () => {
     try {
@@ -245,11 +289,24 @@ function LiveAttendance({ sessionId, token }) {
     }
     try {
       const v = await api.visionStatus(token);
-      setDegraded(!v.vision_service_available);
+      const isNowDegraded = !v.vision_service_available;
+      setDegraded(isNowDegraded);
+
+      // Notifier l'enseignant seulement quand le service PASSE en mode dégradé (pas au premier chargement)
+      if (prevDegradedRef.current === false && isNowDegraded) {
+        toast.error(
+          "⚠️ Service Vision (InsightFace) indisponible ! Mode dégradé activé — utilisez le pointage manuel."
+        );
+      }
+      // Notifier quand le service revient en ligne
+      if (prevDegradedRef.current === true && !isNowDegraded) {
+        toast.success("✅ Service Vision de nouveau opérationnel — reconnaissance faciale restaurée !");
+      }
+      prevDegradedRef.current = isNowDegraded;
     } catch {
       /* le service vision peut être optionnel */
     }
-  }, [sessionId, token]);
+  }, [sessionId, token, toast]);
 
   useEffect(() => {
     poll();
@@ -259,34 +316,54 @@ function LiveAttendance({ sessionId, token }) {
 
   const attendees = detail?.attendances || detail?.students || [];
 
-  const validateManually = () => {
+  const validateManually = async () => {
     if (!manualEmail.trim()) return;
-    toast.success(`Présence de l'étudiant ${manualEmail.trim()} validée manuellement (mode dégradé).`);
-    setManualEmail("");
+    setManualLoading(true);
+    setManualSuccess("");
+    try {
+      await api.manualAttend(sessionId, manualEmail.trim(), token);
+      setManualSuccess(`✅ Présence de ${manualEmail.trim()} validée manuellement.`);
+      setManualEmail("");
+      poll(); // rafraîchir la liste
+    } catch (err) {
+      toast.error(err.message || "Erreur lors du pointage manuel.");
+    } finally {
+      setManualLoading(false);
+    }
   };
 
   return (
     <div className="mt-4 rounded-lg border border-line bg-sidebar/60 p-4">
       {degraded && (
-        <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-warning-bg text-warning-text px-3.5 py-3 text-[13px]">
-          <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+        <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-warning-bg text-warning-text px-3.5 py-3.5 text-[13px] border border-yellow-300/40">
+          <AlertTriangle size={18} className="mt-0.5 shrink-0 animate-pulse" />
           <div className="flex-1">
-            <p className="font-semibold">Mode dégradé actif</p>
-            <p className="mt-0.5">Le service Vision est indisponible. Vous pouvez pointer manuellement.</p>
-            <div className="mt-2.5 flex gap-2">
+            <p className="font-bold text-[14px]">⚠️ Mode dégradé actif — Service Vision indisponible</p>
+            <p className="mt-0.5 text-[12px]">
+              Le microservice InsightFace (port 8001) ne répond plus. La reconnaissance faciale automatique est suspendue.
+              Vous pouvez valider manuellement la présence d'un étudiant par son email ci-dessous.
+            </p>
+            <div className="mt-3 flex gap-2">
               <input
                 value={manualEmail}
                 onChange={(e) => setManualEmail(e.target.value)}
-                placeholder="Email de l'étudiant"
-                className="flex-1 rounded-md border border-line bg-white px-3 py-1.5 text-[13px]"
+                onKeyDown={(e) => e.key === "Enter" && validateManually()}
+                placeholder="Email de l'étudiant (ex: ahmed@esprit.tn)"
+                className="flex-1 rounded-md border border-line bg-white px-3 py-1.5 text-[13px] focus:border-yellow-500 outline-none"
               />
               <button
                 onClick={validateManually}
-                className="rounded-md bg-warning px-3 py-1.5 text-[12px] font-bold text-white"
+                disabled={manualLoading || !manualEmail.trim()}
+                className="rounded-md bg-warning px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-60 transition-opacity"
               >
-                Valider
+                {manualLoading ? "..." : "Pointer"}
               </button>
             </div>
+            {manualSuccess && (
+              <p className="mt-2 text-[12px] font-semibold text-success-text bg-success-bg rounded-md px-2.5 py-1.5">
+                {manualSuccess}
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -304,9 +381,28 @@ function LiveAttendance({ sessionId, token }) {
               key={a.id || i}
               className="flex items-center justify-between rounded-md bg-white border border-line px-3.5 py-2.5"
             >
-              <span className="text-[13px] font-medium text-ink">
-                {a.full_name || a.student_name || a.email || "Étudiant"}
-              </span>
+              <div className="flex items-center gap-3">
+                {a.student?.photo_url ? (
+                  <button 
+                    onClick={() => setSelectedPhoto(`${getBackendHost()}${a.student.photo_url}`)}
+                    className="focus:outline-none hover:opacity-80 transition-opacity"
+                    title="Agrandir la photo"
+                  >
+                    <img
+                      src={`${getBackendHost()}${a.student.photo_url}`}
+                      alt="Photo"
+                      className="w-8 h-8 rounded-full object-cover border border-line shadow-sm hover:shadow-md transition-shadow"
+                    />
+                  </button>
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center text-[12px] font-bold">
+                    {(a.student?.full_name || a.full_name || "É")[0].toUpperCase()}
+                  </div>
+                )}
+                <span className="text-[13px] font-medium text-ink">
+                  {a.student?.full_name || a.full_name || a.student_name || a.student?.email || a.email || "Étudiant"}
+                </span>
+              </div>
               {typeof a.engagement_score === "number" && (
                 <span className="text-[12px] font-bold text-primary">
                   {Math.round(a.engagement_score)}% d'engagement
@@ -315,6 +411,23 @@ function LiveAttendance({ sessionId, token }) {
             </li>
           ))}
         </ul>
+      )}
+
+      {selectedPhoto && (
+        <div 
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          onClick={() => setSelectedPhoto(null)}
+        >
+          <div className="relative max-w-sm w-full bg-white dark:bg-darksurface p-2 rounded-2xl shadow-2xl animate-in zoom-in-95 duration-200" onClick={e => e.stopPropagation()}>
+            <button 
+              onClick={() => setSelectedPhoto(null)}
+              className="absolute -top-3 -right-3 w-8 h-8 flex items-center justify-center bg-white dark:bg-darksurface text-ink dark:text-white rounded-full shadow-lg border border-line hover:text-primary transition-colors focus:outline-none"
+            >
+              <X size={16} />
+            </button>
+            <img src={selectedPhoto} alt="Zoom" className="w-full h-auto rounded-xl object-cover" />
+          </div>
+        </div>
       )}
     </div>
   );
@@ -333,7 +446,10 @@ function SkeletonList() {
 function formatRange(started, ended) {
   const fmt = (iso, withDate) => {
     if (!iso) return "-";
-    const d = new Date(iso);
+    // Si l'ISO de Postgres n'a pas de fuseau horaire, on force UTC en ajoutant 'Z'
+    // JS fera alors automatiquement la conversion vers l'heure locale du PC (ex: Tunisie +1)
+    const parsedIso = iso.endsWith("Z") || iso.includes("+") ? iso : iso + "Z";
+    const d = new Date(parsedIso);
     if (Number.isNaN(d.getTime())) return "-";
     return withDate
       ? d.toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })

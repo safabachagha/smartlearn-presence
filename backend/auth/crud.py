@@ -3,7 +3,7 @@ Module de gestion des opérations CRUD (Create, Read, Update, Delete) pour l'aut
 Ce fichier rassemble toutes les interactions avec la base de données PostgreSQL relatives aux utilisateurs.
 """
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from uuid import UUID
 from backend.models.user import User
@@ -22,7 +22,12 @@ def get_user_by_email(db: Session, email: str) -> User:
     Returns:
         User: Objet modèle User s'il existe, sinon None.
     """
-    return db.query(User).filter(func.lower(User.email) == func.lower(email)).first()
+    return (
+        db.query(User)
+        .options(joinedload(User.face_embedding))  # Chargement eager pour éviter le lazy loading
+        .filter(func.lower(User.email) == func.lower(email))
+        .first()
+    )
 
 def get_user_by_id(db: Session, user_id: UUID) -> User:
     """

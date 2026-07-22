@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import {
   Rocket,
   ScanFace,
@@ -7,6 +7,7 @@ import {
   Trash2,
   AlertTriangle,
   Fingerprint,
+  CheckCircle2,
 } from "lucide-react";
 import Layout from "../components/Layout";
 import Card from "../components/Card";
@@ -15,12 +16,44 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { api } from "../lib/api";
 
+/**
+ * Page principale de l'espace étudiant.
+ * Contient deux onglets :
+ * - "Rejoindre un cours" : validation de la présence via reconnaissance faciale
+ * - "Empreinte faciale & RGPD" : gestion du consentement et de l'enrôlement biométrique
+ */
 export default function StudentSpace() {
   const [tab, setTab] = useState("join");
-  const { user } = useAuth();
+  const { user, token } = useAuth();
+  const [hasNewActiveCourse, setHasNewActiveCourse] = useState(false);
+
+  useEffect(() => {
+    if (!user?.consent_given) return;
+    let isMounted = true;
+    const checkActive = async () => {
+      try {
+        const [activeData, attendanceData] = await Promise.all([
+          api.activeSessions(token),
+          api.myAttendance(token).catch(() => []),
+        ]);
+        if (!isMounted) return;
+        const validatedIds = Array.isArray(attendanceData) ? attendanceData.map((att) => String(att.session_id)) : [];
+        const hasUnjoined = Array.isArray(activeData) && activeData.some((s) => !validatedIds.includes(String(s.id)));
+        setHasNewActiveCourse(hasUnjoined);
+      } catch {
+        /* silencieux */
+      }
+    };
+    checkActive();
+    const interval = setInterval(checkActive, 5000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [user?.consent_given, token]);
 
   return (
-    <Layout title="Espace étudiant" breadcrumb="Rejoindre un cours & RGPD">
+    <Layout title="Espace étudiant" breadcrumb="Rejoindre un cours &amp; RGPD">
       <div className="flex rounded-lg border border-line p-1 mb-6 bg-sidebar w-fit">
         {[
           ["join", "Rejoindre un cours", Rocket],
@@ -28,12 +61,21 @@ export default function StudentSpace() {
         ].map(([key, label, Icon]) => (
           <button
             key={key}
-            onClick={() => setTab(key)}
-            className={`flex items-center gap-2 rounded-md px-4 py-2 text-[13px] font-bold transition-colors ${
+            onClick={() => {
+              setTab(key);
+              if (key === "join") setHasNewActiveCourse(false);
+            }}
+            className={`relative flex items-center gap-2 rounded-md px-4 py-2 text-[13px] font-bold transition-colors ${
               tab === key ? "bg-white shadow-card text-primary" : "text-muted"
             }`}
           >
             <Icon size={15} /> {label}
+            {key === "join" && hasNewActiveCourse && (
+              <span className="relative flex h-2.5 w-2.5 ml-1">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-600"></span>
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -43,6 +85,12 @@ export default function StudentSpace() {
   );
 }
 
+/**
+ * Onglet "Rejoindre un cours".
+ * Affiche les séances actives et permet à l'étudiant de valider sa présence.
+ * Une fois la présence validée pour une séance, la webcam est désactivée
+ * et un message de confirmation s'affiche à la place.
+ */
 function JoinCourseTab({ consentGiven }) {
   const { token } = useAuth();
   const toast = useToast();
@@ -51,21 +99,50 @@ function JoinCourseTab({ consentGiven }) {
   const [file, setFile] = useState(null);
   const [status, setStatus] = useState("idle");
   const [message, setMessage] = useState("");
+  // Mémorise les IDs de sessions dont la présence a été validée (récupérés en BDD)
+  const [validatedSessionIds, setValidatedSessionIds] = useState([]);
 
-  useEffect(() => {
+  const fetchActiveSessions = useCallback(async () => {
     if (!consentGiven) return;
-    (async () => {
-      try {
-        const data = await api.activeSessions(token);
-        setSessions(data);
-        if (data.length) setSelected(data[0].id);
-      } catch {
+    try {
+      const [activeData, attendanceData] = await Promise.all([
+        api.activeSessions(token),
+        api.myAttendance(token).catch(() => []),
+      ]);
+      setSessions(activeData);
+      if (activeData?.length && !selected) {
+        setSelected(activeData[0].id);
+      }
+      if (Array.isArray(attendanceData)) {
+        const ids = attendanceData.map((att) => String(att.session_id));
+        setValidatedSessionIds(ids);
+      }
+    } catch {
+      if (sessions === null) {
         toast.error("Erreur de récupération des cours actifs.");
         setSessions([]);
       }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [consentGiven]);
+    }
+  }, [consentGiven, token, selected, sessions, toast]);
+
+  useEffect(() => {
+    fetchActiveSessions();
+    const interval = setInterval(fetchActiveSessions, 5000);
+    return () => clearInterval(interval);
+  }, [fetchActiveSessions]);
+
+  // Réinitialise la webcam UNIQUEMENT si l'étudiant choisit un autre cours
+  const prevSelectedRef = useRef(selected);
+  useEffect(() => {
+    if (selected !== prevSelectedRef.current) {
+      prevSelectedRef.current = selected;
+      if (selected && !validatedSessionIds.includes(String(selected))) {
+        setFile(null);
+        setStatus("idle");
+        setMessage("");
+      }
+    }
+  }, [selected, validatedSessionIds]);
 
   const confirmJoin = async () => {
     if (!file || !selected) return;
@@ -75,6 +152,8 @@ function JoinCourseTab({ consentGiven }) {
       const res = await api.joinSession(selected, file, token);
       setStatus("success");
       setMessage(res.message || "Présence validée avec succès !");
+      // Ajouter cet ID pour bloquer définitivement la re-validation sur cette séance
+      setValidatedSessionIds((prev) => [...prev, String(selected)]);
       toast.success(res.message || "Présence validée avec succès !");
     } catch (err) {
       setStatus("error");
@@ -97,8 +176,12 @@ function JoinCourseTab({ consentGiven }) {
     );
   }
 
+  // True si la présence de l'étudiant est déjà enregistrée en BDD pour ce cours
+  const alreadyValidated = Boolean(selected) && validatedSessionIds.includes(String(selected));
+
   return (
     <div className="grid lg:grid-cols-[1.1fr_1fr] gap-6">
+      {/* ── Panneau gauche : sélection du cours ── */}
       <Card title="Cours actifs actuellement" icon={ScanFace}>
         {sessions === null && (
           <div className="h-10 rounded-lg bg-sidebar animate-pulse" />
@@ -126,15 +209,31 @@ function JoinCourseTab({ consentGiven }) {
               ))}
             </select>
 
-            <div className="mt-6 rounded-lg bg-sidebar/60 border border-line px-4 py-3.5 text-[13px] text-muted">
-              Prenez une photo de votre visage (webcam ou fichier) pour enregistrer votre
-              présence à ce cours.
-            </div>
+            {alreadyValidated ? (
+              /* Présence déjà validée : message de confirmation */
+              <div className="mt-6 flex items-center gap-3 rounded-lg bg-success-bg border border-success-text/20 px-4 py-4">
+                <CheckCircle2 size={22} className="text-success-text shrink-0" />
+                <div>
+                  <p className="text-[14px] font-bold text-success-text">Présence validée !</p>
+                  <p className="text-[13px] text-muted mt-0.5">
+                    Votre présence à ce cours a bien été enregistrée. La séance est toujours en
+                    cours, vous n'avez rien d'autre à faire.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              /* Inviter l'étudiant à scanner son visage */
+              <div className="mt-6 rounded-lg bg-sidebar/60 border border-line px-4 py-3.5 text-[13px] text-muted">
+                Prenez une photo de votre visage (webcam ou fichier) pour enregistrer votre
+                présence à ce cours.
+              </div>
+            )}
           </>
         )}
       </Card>
 
-      {sessions?.length > 0 && (
+      {/* ── Panneau droit : validation d'identité ── */}
+      {sessions?.length > 0 && !alreadyValidated && (
         <Card title="Validation de votre identité" icon={Fingerprint}>
           <ScanCapture
             status={status}
@@ -149,21 +248,41 @@ function JoinCourseTab({ consentGiven }) {
               setStatus("idle");
               setMessage("");
             }}
+            onConfirm={confirmJoin}
+            confirmText="✓ Valider ma présence"
           />
-          {file && status !== "scanning" && status !== "success" && (
-            <button
-              onClick={confirmJoin}
-              className="mt-5 w-full rounded-lg bg-primary py-2.5 text-sm font-bold text-white hover:bg-primary-dark transition-colors"
-            >
-              Valider ma présence
-            </button>
-          )}
+        </Card>
+      )}
+
+      {sessions?.length > 0 && alreadyValidated && (
+        /* Panneau de confirmation affiché après validation réussie */
+        <Card title="Validation de votre identité" icon={Fingerprint}>
+          <div className="flex flex-col items-center justify-center gap-4 py-8 text-center">
+            <div className="w-16 h-16 rounded-full bg-success-bg flex items-center justify-center">
+              <CheckCircle2 size={32} className="text-success-text" />
+            </div>
+            <div>
+              <p className="text-[15px] font-bold text-ink">Identité confirmée</p>
+              <p className="text-[13px] text-muted mt-1.5 max-w-xs">
+                Votre visage a été reconnu et votre présence est enregistrée. La webcam a été
+                désactivée car il n'est plus nécessaire de re-scanner votre visage pour cette séance.
+              </p>
+            </div>
+          </div>
         </Card>
       )}
     </div>
   );
 }
 
+/**
+ * Onglet "Empreinte faciale & RGPD".
+ * - Gère le consentement RGPD de l'étudiant.
+ * - Si aucune empreinte n'est enregistrée, affiche la webcam pour l'enrôlement.
+ * - Si une empreinte existe déjà (has_face = true), bloque la webcam et
+ *   affiche un message de confirmation pour éviter les doublons.
+ * - Permet la suppression définitive des données biométriques (droit à l'oubli RGPD).
+ */
 function RgpdTab() {
   const { user, token, refreshUser } = useAuth();
   const toast = useToast();
@@ -173,6 +292,17 @@ function RgpdTab() {
   const [enrollMessage, setEnrollMessage] = useState("");
   const [deleting, setDeleting] = useState(false);
 
+  // Dès le chargement, si le backend indique que l'empreinte existe,
+  // on place le statut à "registered" pour bloquer la webcam immédiatement.
+  useEffect(() => {
+    if (user?.has_face) {
+      setEnrollStatus("registered");
+    } else {
+      setEnrollStatus("idle");
+    }
+  }, [user?.has_face]);
+
+  /** Active ou révoque le consentement RGPD de l'étudiant. */
   const toggleConsent = async () => {
     setSavingConsent(true);
     try {
@@ -186,13 +316,15 @@ function RgpdTab() {
     }
   };
 
+  /** Envoie la photo au backend pour extraire et chiffrer l'empreinte faciale. */
   const registerFace = async () => {
     if (!enrollFile) return;
     setEnrollStatus("scanning");
     setEnrollMessage("Génération et chiffrement biométrique en cours…");
     try {
       await api.registerFace(enrollFile, token);
-      setEnrollStatus("success");
+      await refreshUser();
+      setEnrollStatus("registered");
       setEnrollMessage("Votre empreinte faciale de référence a été enregistrée et chiffrée avec succès !");
       toast.success("Empreinte faciale enregistrée avec succès !");
     } catch (err) {
@@ -202,6 +334,7 @@ function RgpdTab() {
     }
   };
 
+  /** Supprime définitivement les données biométriques (Article 17 du RGPD). */
   const deleteFace = async () => {
     if (!window.confirm("Supprimer définitivement votre visage et vos données biométriques ?")) return;
     setDeleting(true);
@@ -211,6 +344,7 @@ function RgpdTab() {
       toast.success("Vos données ont été supprimées définitivement.");
       setEnrollFile(null);
       setEnrollStatus("idle");
+      setEnrollMessage("");
     } catch (err) {
       toast.error(err.message || "Échec de la suppression.");
     } finally {
@@ -218,8 +352,12 @@ function RgpdTab() {
     }
   };
 
+  // True si une empreinte est déjà enregistrée (détecté au chargement ou après enrôlement)
+  const faceAlreadyRegistered = enrollStatus === "registered";
+
   return (
     <div className="space-y-6 max-w-3xl">
+      {/* ── Section consentement RGPD ── */}
       <Card title="Consentement RGPD" icon={ShieldCheck}>
         <div className="flex items-center justify-between mb-4">
           <span className="text-[13px] text-muted">Statut actuel</span>
@@ -276,37 +414,58 @@ function RgpdTab() {
         </label>
       </Card>
 
+      {/* ── Section enrôlement (affichée uniquement si le consentement est accordé) ── */}
       {user?.consent_given && (
         <>
           <Card title="Enrôlement de votre visage de référence" icon={Fingerprint}>
-            <p className="text-[13px] text-muted mb-5">
-              Pour être reconnu lors des cours, enregistrez d'abord une photo claire de votre
-              visage, bien éclairée et de face.
-            </p>
-            <ScanCapture
-              status={enrollStatus}
-              statusMessage={enrollMessage}
-              onCapture={(f) => {
-                setEnrollFile(f);
-                setEnrollStatus("ready");
-                setEnrollMessage("");
-              }}
-              onReset={() => {
-                setEnrollFile(null);
-                setEnrollStatus("idle");
-                setEnrollMessage("");
-              }}
-            />
-            {enrollFile && enrollStatus !== "scanning" && enrollStatus !== "success" && (
-              <button
-                onClick={registerFace}
-                className="mt-5 w-full rounded-lg bg-primary py-2.5 text-sm font-bold text-white hover:bg-primary-dark transition-colors"
-              >
-                Enregistrer mon visage de référence
-              </button>
+            {faceAlreadyRegistered ? (
+              /* ── Visage déjà enregistré : bloquer la webcam ── */
+              <div className="flex flex-col items-center gap-4 py-6 text-center">
+                <div className="w-16 h-16 rounded-full bg-success-bg flex items-center justify-center">
+                  <CheckCircle2 size={30} className="text-success-text" />
+                </div>
+                <div>
+                  <p className="text-[15px] font-bold text-ink">Visage déjà enregistré</p>
+                  <p className="text-[13px] text-muted mt-1.5 max-w-sm">
+                    Votre empreinte faciale est active et chiffrée. Vous êtes prêt à valider votre
+                    présence en cours. Pour mettre à jour votre visage, supprimez d'abord l'entrée
+                    actuelle ci-dessous.
+                  </p>
+                </div>
+                {enrollMessage && (
+                  <p className="text-[12px] text-success-text bg-success-bg rounded-lg px-3 py-2 w-full">
+                    {enrollMessage}
+                  </p>
+                )}
+              </div>
+            ) : (
+              /* ── Aucun visage enregistré : afficher la webcam ── */
+              <>
+                <p className="text-[13px] text-muted mb-5">
+                  Pour être reconnu lors des cours, enregistrez d'abord une photo claire de votre
+                  visage, bien éclairée et de face.
+                </p>
+                <ScanCapture
+                  status={enrollStatus}
+                  statusMessage={enrollMessage}
+                  onCapture={(f) => {
+                    setEnrollFile(f);
+                    setEnrollStatus("ready");
+                    setEnrollMessage("");
+                  }}
+                  onReset={() => {
+                    setEnrollFile(null);
+                    setEnrollStatus("idle");
+                    setEnrollMessage("");
+                  }}
+                  onConfirm={registerFace}
+                  confirmText="✓ Enregistrer mon visage"
+                />
+              </>
             )}
           </Card>
 
+          {/* ── Section droit à l'oubli ── */}
           <Card title="Droit à l'oubli (Article 17 du RGPD)" icon={Trash2}>
             <p className="text-[13px] text-muted mb-4">
               Vous pouvez effacer définitivement vos données biométriques et révoquer votre

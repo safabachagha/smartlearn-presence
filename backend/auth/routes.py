@@ -8,7 +8,7 @@ Ce fichier expose les endpoints REST publics et sécurisés relatifs aux utilisa
 - Validation du nouveau mot de passe (`/reset-password`)
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from backend.config.database import get_db
@@ -68,12 +68,23 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     return {"access_token": access_token, "token_type": "bearer"}
 
 @router.get("/me", response_model=schemas.UserResponse)
-def get_me(current_user: User = Depends(get_current_user)):
+def get_me(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """
     Endpoint sécurisé permettant de récupérer les informations complètes du profil
     de l'utilisateur actuellement authentifié via son Bearer Token JWT.
+    Le champ `has_face` est calculé directement en vérifiant la relation face_embedding.
     """
-    return current_user
+    return {
+        "id": current_user.id,
+        "email": current_user.email,
+        "full_name": current_user.full_name,
+        "role": current_user.role,
+        "is_active": current_user.is_active,
+        "consent_given": current_user.consent_given,
+        "photo_url": current_user.photo_url,
+        "has_face": current_user.face_embedding is not None,
+        "created_at": current_user.created_at,
+    }
 
 @router.post("/consent", response_model=schemas.UserResponse)
 def update_consent(
@@ -91,7 +102,18 @@ def update_consent(
             detail="Le consentement à la reconnaissance faciale ne s'applique qu'aux étudiants"
         )
         
-    return crud.update_user_consent(db=db, user=current_user, consent=consent_data.consent)
+    updated_user = crud.update_user_consent(db=db, user=current_user, consent=consent_data.consent)
+    return {
+        "id": updated_user.id,
+        "email": updated_user.email,
+        "full_name": updated_user.full_name,
+        "role": updated_user.role,
+        "is_active": updated_user.is_active,
+        "consent_given": updated_user.consent_given,
+        "photo_url": updated_user.photo_url,
+        "has_face": updated_user.face_embedding is not None,
+        "created_at": updated_user.created_at,
+    }
 
 @router.patch("/me", response_model=schemas.UserResponse)
 def update_me(
@@ -181,4 +203,82 @@ def change_password(
             detail="L'ancien mot de passe est incorrect."
         )
     return {"message": "Mot de passe modifié avec succès."}
+
+
+@router.post("/avatar", response_model=schemas.UserResponse)
+async def upload_avatar(
+    file: UploadFile = File(..., description="Image de photo de profil"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Permet à l'utilisateur d'ajouter ou modifier sa photo de profil.
+    Sauvegarde l'image dans uploads/avatars/{user_id}.jpg et met à jour photo_url.
+    """
+    import os
+    os.makedirs("uploads/avatars", exist_ok=True)
+    
+    contents = await file.read()
+    if not contents:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Le fichier image est vide."
+        )
+        
+    filename = f"{current_user.id}.jpg"
+    file_path = os.path.join("uploads", "avatars", filename)
+    with open(file_path, "wb") as f:
+        f.write(contents)
+        
+    current_user.photo_url = f"/uploads/avatars/{filename}"
+    db.add(current_user)
+    db.commit()
+    db.refresh(current_user)
+    
+    return {
+        "id": current_user.id,
+        "email": current_user.email,
+        "full_name": current_user.full_name,
+        "role": current_user.role,
+        "is_active": current_user.is_active,
+        "consent_given": current_user.consent_given,
+        "photo_url": current_user.photo_url,
+        "has_face": current_user.face_embedding is not None,
+        "created_at": current_user.created_at,
+    }
+
+
+@router.delete("/avatar", response_model=schemas.UserResponse)
+def delete_avatar(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Permet à l'utilisateur de supprimer sa photo de profil.
+    """
+    import os
+    if current_user.photo_url:
+        filename = f"{current_user.id}.jpg"
+        file_path = os.path.join("uploads", "avatars", filename)
+        if os.path.exists(file_path):
+            try:
+                os.remove(file_path)
+            except Exception:
+                pass
+        current_user.photo_url = None
+        db.add(current_user)
+        db.commit()
+        db.refresh(current_user)
+        
+    return {
+        "id": current_user.id,
+        "email": current_user.email,
+        "full_name": current_user.full_name,
+        "role": current_user.role,
+        "is_active": current_user.is_active,
+        "consent_given": current_user.consent_given,
+        "photo_url": current_user.photo_url,
+        "has_face": current_user.face_embedding is not None,
+        "created_at": current_user.created_at,
+    }
 

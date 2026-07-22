@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from backend.auth.routes import router as auth_router
 from backend.sessions.routes import router as sessions_router
 from backend.vision.routes import router as vision_router
@@ -20,6 +21,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Serve static files (avatars, etc.)
+import os
+os.makedirs("uploads/avatars", exist_ok=True)
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 # Enregistrement des routeurs de l'API avec le préfixe standardisé
 app.include_router(auth_router, prefix="/api/v1")

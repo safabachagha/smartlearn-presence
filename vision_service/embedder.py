@@ -44,12 +44,14 @@ class ArcFaceEmbedder:
 
     def __init__(self) -> None:
         from insightface.app import FaceAnalysis
-
         logger.info("[ArcFace] Chargement du modèle buffalo_l (ArcFace ResNet-100)...")
+        #logger.info("[ArcFace] Chargement du modèle buffalo_s (Modèle léger MobileNet)...")
         t0 = time.perf_counter()
 
         # Charger le pack buffalo_l complet pour accéder aux modèles internes
         _app = FaceAnalysis(name="buffalo_l")
+        #_app = FaceAnalysis(name="buffalo_s")
+
         _app.prepare(ctx_id=-1)   # ctx_id=-1 = CPU (pas de GPU requis)
 
         # Extraire uniquement le modèle de reconnaissance (ArcFaceONNX)

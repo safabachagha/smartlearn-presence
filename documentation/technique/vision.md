@@ -1,242 +1,241 @@
-# Module de Reconnaissance Faciale
+# Module de Reconnaissance Faciale — v2.0
 
 ## Vue d'ensemble
 
-Le module de reconnaissance faciale est implémenté en tant que **microservice indépendant** (port 8001), conformément à la recommandation de l'encadrante. Le backend principal (port 8000) lui délègue tout traitement IA via des appels HTTP.
+Le module de reconnaissance faciale est implémenté en tant que **microservice indépendant** (port 8001). Le backend principal (port 8000) lui délègue tout traitement IA via des appels HTTP asynchrones.
 
 ```
-Étudiant
-   │
-   ▼
-Frontend Streamlit (:8501)
-   │  POST /api/v1/sessions/{id}/join  (image)
-   ▼
+Etudiant
+   |
+   v
+Frontend React (:5173)
+   |  POST /api/v1/sessions/{id}/join  (image webcam)
+   v
 Backend Principal (:8000)
-   │  POST http://localhost:8001/extract  (image)
-   ▼
-┌─────────────────────────────────────────┐
-│     Vision Microservice (:8001)          │
-│                                          │
-│  [1] YOLO v8     → Détection du visage  │
-│  [2] Crop/Align  → Recadrage 112×112    │
-│  [3] ArcFace     → Embedding 512 dims   │
-│                                          │
-│  Résultat → JSON { embedding: [...] }   │
-└─────────────────────────────────────────┘
-   │  embedding reçu (512 floats)
-   ▼
+   |  POST http://localhost:8001/extract  (image)
+   v
+Vision Microservice (:8001)
+   [1] YOLO v8     -> Detection du visage
+   [2] Crop/Align  -> Recadrage 112x112
+   [3] ArcFace     -> Embedding 512 dims
+   |  embedding recu (512 floats)
+   v
 Backend Principal
-   │  decrypt AES-256 (embedding de référence BDD)
-   │  compare_embeddings (similarité cosinus)
-   ▼
-Décision : présence validée ✅ ou refusée ❌
+   |  decrypt AES-256 (embedding de reference BDD)
+   |  compare_embeddings (similarite cosinus)
+   |  mesure latence + sauvegarde snapshot
+   v
+Presence validee ou refusee
+   + Score + Latence affiches a l'etudiant
 ```
 
 ---
 
 ## Pipeline technique
 
-### Étape 1 — Détection : YOLO v8
+### Etape 1 — Detection : YOLO v8
 
-| Paramètre | Valeur | Justification |
+| Parametre | Valeur | Justification |
 |---|---|---|
-| Modèle | `yolov8n-face.pt` | Version nano : plus rapide sur CPU, suffisante pour 1 visage |
-| Seuil de confiance | 0.50 | Équilibre précision/rappel pour images de webcam |
-| Sortie | bbox (x1,y1,x2,y2) + score + landmarks (5 points si disponibles) |
+| Modele | `yolov8n-face.pt` | Version nano : plus rapide sur CPU, suffisante pour 1 visage |
+| Seuil de confiance | 0.50 | Equilibre precision/rappel pour images de webcam |
+| Sortie | bbox + score + landmarks (5 points si disponibles) | |
 
-**Pourquoi YOLO ?**
-- Plus rapide que RetinaFace sur CPU (~100–300 ms vs ~400–800 ms)
-- Fournit les 5 landmarks faciaux permettant un alignement affine précis
-- Architecture standardisée, maintenue activement par Ultralytics
+### Etape 2 — Alignement facial
 
-### Étape 2 — Alignement facial
-
-Deux modes selon la disponibilité des landmarks :
-
-| Mode | Condition | Méthode | Précision |
+| Mode | Condition | Methode | Precision |
 |---|---|---|---|
-| **Alignement affine précis** | Landmarks YOLO disponibles | `insightface.utils.face_align.norm_crop` | ~99 % |
-| **Recadrage avec padding** | Pas de landmarks | Padding 20 % + resize 112×112 | ~90–95 % |
+| **Alignement affine precis** | Landmarks YOLO disponibles | `insightface norm_crop` | ~99 % |
+| **Recadrage avec padding** | Pas de landmarks | Padding 20 % + resize 112x112 | ~90-95 % |
 
-L'alignement affine recale le visage sur un template standardisé (yeux, nez, bouche à positions fixes), ce qui maximise la précision d'ArcFace.
+### Etape 3 — Extraction d'embedding : ArcFace
 
-### Étape 3 — Extraction d'embedding : ArcFace
-
-| Paramètre | Valeur |
+| Parametre | Valeur |
 |---|---|
-| Modèle | `buffalo_l` (ResNet-100, entraîné sur MS1MV3 — 5,8 M identités) |
-| Dimension de l'embedding | 512 |
+| Modele | `buffalo_l` (ResNet-100, entraine sur MS1MV3, 5.8M identites) |
+| Dimension | 512 |
 | Normalisation | L2 (norme = 1) |
-| Précision LFW benchmark | **99,77 %** |
-| Précision IJB-C TAR@FAR=1e-4 | 96,23 % |
+| Precision LFW | **99,77 %** |
+| Precision IJB-C TAR@FAR=1e-4 | 96,23 % |
 
-**Pourquoi la normalisation L2 ?**  
-Quand les deux vecteurs ont une norme = 1, la **similarité cosinus = produit scalaire**. Cela simplifie la comparaison : une seule opération `np.dot(emb1, emb2)`.
+> **Note importante — Incompatibilite des modeles :** Les embeddings de `buffalo_l` (ResNet-100) sont mathematiquement incompatibles avec `buffalo_s` (MobileNet). Tout changement de modele impose un re-enrolement obligatoire de tous les etudiants.
 
-### Étape 4 — Comparaison et décision
+Pourquoi la normalisation L2 ? Quand les deux vecteurs ont une norme = 1, la similarite cosinus = produit scalaire, ce qui simplifie et accelere la comparaison.
+
+### Etape 4 — Comparaison et decision
 
 ```python
-score = np.dot(embedding_webcam, embedding_reference)  # ∈ [-1, 1]
-is_match = score >= FACE_MATCH_THRESHOLD                # défaut : 0.60
+score = np.dot(embedding_webcam, embedding_reference)  # dans [-1, 1]
+is_match = score >= FACE_MATCH_THRESHOLD                # defaut : 0.60
 ```
 
-**Interprétation du score :**
-
-| Score | Interprétation | Action |
+| Score | Interpretation | Action |
 |---|---|---|
-| ≥ 0.70 | Correspondance très fiable | ✅ Présence validée automatiquement |
-| 0.60 – 0.70 | Correspondance probable | ✅ Présence validée (seuil configurable) |
-| 0.40 – 0.60 | Résultat incertain | ❌ Rejet — mauvaise photo ou éclairage |
-| < 0.40 | Personnes différentes | ❌ Rejet — tentative de fraude possible |
+| >= 0.70 | Correspondance tres fiable | Presence validee automatiquement |
+| 0.60 a 0.70 | Correspondance probable | Presence validee (seuil configurable) |
+| 0.40 a 0.60 | Resultat incertain | Rejet — mauvaise photo ou eclairage |
+| < 0.40 | Personnes differentes | Rejet — tentative de fraude possible |
 
 ---
 
 ## Contraintes de performance
 
-| Contrainte | Objectif | Mesure | Résultat attendu |
+| Contrainte | Objectif | Mesure | Resultat |
 |---|---|---|---|
-| **Latence totale** | **< 2 000 ms** | `time.perf_counter()` dans `pipeline.py` | ~800–1 500 ms sur CPU standard |
-| **Latence YOLO seule** | < 500 ms | Loggée séparément | ~100–300 ms |
-| **Latence ArcFace seule** | < 800 ms | Loggée séparément | ~200–500 ms |
-| **Précision (même personne)** | **≥ 90 %** | Benchmark LFW d'ArcFace buffalo_l | **99,77 %** ✅ |
-| **Faux positifs (imposteur)** | Minimisés | Seuil cosinus ≥ 0.60 | FAR < 0.1 % |
+| **Latence totale** | **< 2 000 ms** | `time.perf_counter()` dans `sessions/routes.py` | 800-1500 ms sur CPU |
+| **Latence YOLO** | < 500 ms | Loggee separement | 100-300 ms |
+| **Latence ArcFace** | < 800 ms | Loggee separement | 200-500 ms |
+| **Precision** | >= 90 % | Benchmark LFW buffalo_l | **99,77 %** |
 
-> [!NOTE]
-> La contrainte de < 2s est validée par le test unitaire `test_06_pipeline_meets_latency_target` et loggée dans chaque réponse API via le champ `meets_latency_target`.
+> La latence et le score de precision sont desormais **affiches directement a l'etudiant** apres chaque validation. Exemple : *"Presence validee ! (Score: 82.4% | Latence: 1.15s)"*
 
----
-
-## Sécurité et RGPD
-
-### Chiffrement des embeddings
-
-Les embeddings ne sont **jamais stockés en clair** dans la base de données.
-
-```
-embedding (512 floats) 
-    → [chiffrement AES-256-GCM] 
-    → nonce (12 octets) + ciphertext 
-    → colonne BYTEA dans PostgreSQL
-```
-
-Le microservice Vision ne voit que les embeddings bruts **en transit** — il ne les stocke jamais.
-
-### Droit à l'oubli (RGPD Article 17)
-
-`DELETE /api/v1/vision/face` supprime définitivement l'embedding chiffré de la base et révoque automatiquement le consentement RGPD de l'étudiant.
-
-### Consentement explicite
-
-L'enrôlement facial (`POST /vision/register-face`) est **impossible** sans consentement RGPD explicite préalable (`POST /auth/consent { "consent": true }`).
+> La contrainte < 2s est aussi validee par `test_06_pipeline_meets_latency_target` et loggee via le champ `meets_latency_target` dans chaque reponse API.
 
 ---
 
-## Mode dégradé (résilience)
+## Sauvegarde du Snapshot de Presence (Nouveau)
 
-Si le microservice Vision est indisponible (panne réseau, crash modèle IA, surcharge CPU) :
+Lors de chaque validation reussie, la photo webcam est sauvegardee comme preuve independante.
 
-1. `GET /api/v1/vision/status` retourne `{ "vision_service_available": false, "mode": "degraded" }`
-2. Le frontend affiche un avertissement à l'enseignant
-3. L'enseignant peut valider la présence **manuellement** d'un clic dans son tableau de bord
-4. Le cours n'est **jamais bloqué** par une défaillance technique de l'IA
+```
+Photo webcam
+    |
+    v (validation reussie)
+uploads/attendances/{attendance_id}.jpg  <- Fichier sur disque
+    |
+    v
+attendances.snapshot_url = "/uploads/attendances/{id}.jpg"  <- BDD
+```
+
+**Priorite d'affichage chez l'enseignant :**
+1. `snapshot_url` — photo prise au moment de la validation (preuve legale)
+2. `student.photo_url` — photo de profil actuelle (secours)
+
+Meme si l'etudiant modifie sa photo de profil, l'enseignant voit toujours la photo prise pendant le cours.
+
+---
+
+## Securite et RGPD
+
+Les embeddings ne sont **jamais stockes en clair** dans la base de donnees.
+
+```
+embedding (512 floats)
+    -> chiffrement AES-256-GCM
+    -> nonce (12 octets) + ciphertext
+    -> colonne BYTEA dans PostgreSQL
+```
+
+Le microservice Vision ne voit les embeddings qu'en transit — il ne les stocke jamais.
+
+**Droit a l'oubli (RGPD Article 17) :** `DELETE /api/v1/vision/face` supprime l'embedding chiffre et revoque le consentement RGPD.
+
+> Note : Les snapshots de presence (`attendances.snapshot_url`) ne sont pas supprimes par le droit a l'oubli — ils constituent une preuve legale d'une presence passee.
+
+**Consentement explicite :** L'enrolement est impossible sans `consent_given = True`.
+
+---
+
+## Mode Degrade — Scenario d'erreur critique
+
+Si le microservice Vision est indisponible (panne, crash, surcharge CPU) :
+
+### Detection automatique et notification enseignant
+
+1. Le tableau de bord interroge `GET /api/v1/vision/status` toutes les **6 secondes**
+2. Des que `vision_service_available = false` est detecte :
+   - **Alerte toast rouge** immediate : *"Service Vision indisponible ! Mode degrade active"*
+   - **Bandeau jaune anime** dans la liste des presences
+3. L'enseignant valide manuellement par email via `POST /sessions/{id}/manual-attend`
+4. Quand le service revient : **notification verte** automatique
+
+### Route de pointage manuel
+
+```
+POST /api/v1/sessions/{session_id}/manual-attend
+Auth  : Enseignant uniquement
+Body  : { "email": "etudiant@esprit.tn" }
+
+1. Verifie que la seance est active et appartient a l'enseignant
+2. Recherche l'etudiant par email
+3. Verifie l'absence de doublon (409 Conflict si deja present)
+4. Cree attendance avec recognition_score = null (mode degrade)
+
+Reponse : { "success": true, "mode": "degraded" }
+```
+
+> Le cours n'est **jamais bloque** par une defaillance technique. La continuite pedagogique est garantie.
 
 ---
 
 ## API du microservice Vision (port 8001)
 
 ### `GET /health`
-Vérifie que le service et les modèles sont opérationnels.
-
-**Réponse :**
 ```json
 {
   "status": "healthy",
-  "service": "SmartLearn Vision Microservice",
-  "version": "1.0.0",
-  "yolo_model_path": "./data/models/yolov8n-face.pt",
   "arcface_model": "buffalo_l — ArcFace ResNet-100, 512 dims",
   "face_match_threshold": 0.60,
   "latency_target_ms": 2000.0
 }
 ```
 
----
-
 ### `POST /extract`
-Extrait l'embedding ArcFace d'une image.
+Requete : `multipart/form-data`, champ `file` (JPEG ou PNG)
 
-**Requête :** `multipart/form-data` avec champ `file` (JPEG ou PNG)
-
-**Réponse (200) :**
+Reponse (200) :
 ```json
 {
   "success": true,
-  "embedding": [0.023, -0.104, 0.311, ...],
-  "bbox": [120, 85, 310, 350],
-  "confidence": 0.9732,
-  "aligned_with_landmarks": true,
+  "embedding": [0.023, -0.104, "..."],
   "total_time_ms": 1243.5,
-  "yolo_time_ms": 287.1,
-  "arcface_time_ms": 412.8,
-  "meets_latency_target": true,
-  "message": "Embedding extrait en 1244 ms (alignement précis)."
+  "meets_latency_target": true
 }
 ```
 
-**Erreurs :**
-| Code | Cas |
-|---|---|
-| `400` | Aucun visage / plusieurs visages / image corrompue |
-| `415` | Format non supporté (pas JPEG/PNG) |
-| `500` | Erreur interne du modèle IA |
-
----
+Erreurs : `400` (pas de visage / plusieurs), `415` (format invalide), `500` (erreur IA)
 
 ### `POST /compare`
-Compare deux embeddings (calcul purement local, < 1 ms).
-
-**Requête :**
-```json
-{
-  "embedding1": [0.023, -0.104, ...],
-  "embedding2": [0.019, -0.098, ...],
-  "threshold": 0.60
-}
-```
-
-**Réponse :**
 ```json
 {
   "similarity_score": 0.847123,
   "is_match": true,
   "threshold_used": 0.60,
-  "interpretation": "Correspondance très fiable — même personne",
-  "message": "✅ Correspondance (score: 0.8471, seuil: 0.60)"
+  "interpretation": "Correspondance tres fiable — meme personne"
 }
 ```
 
 ---
 
+## API backend principal — Vision
+
+| Methode | Route | Description | Auth |
+|---|---|---|---|
+| `POST` | `/vision/register-face` | Enrolement facial etudiant | Etudiant (consentement requis) |
+| `DELETE` | `/vision/face` | Suppression RGPD | Etudiant |
+| `GET` | `/vision/status` | Statut mode degrade | Tous |
+| `POST` | `/sessions/{id}/join` | Validation presence (+ snapshot + latence) | Etudiant |
+| `POST` | `/sessions/{id}/manual-attend` | Pointage manuel mode degrade | **Enseignant** |
+
+---
+
 ## Lancement du module
 
-### 1. Télécharger les modèles
 ```bash
-(venv) python scripts/download_models.py
-```
+# 1. Migration base de donnees (snapshot_url)
+python update_db.py
 
-### 2. Lancer le microservice Vision
-```bash
-(venv) uvicorn vision_service.api:app --port 8001 --reload
-```
+# 2. Telecharger les modeles IA
+python scripts/download_models.py
 
-### 3. Lancer le backend principal (dans un autre terminal)
-```bash
-(venv) uvicorn backend.app:app --port 8000 --reload
-```
+# 3. Lancer le microservice Vision (Terminal 1)
+uvicorn vision_service.api:app --port 8001 --reload
 
-### 4. Lancer les tests
-```bash
-(venv) python -m pytest tests/test_vision/ -v
+# 4. Lancer le backend principal (Terminal 2)
+uvicorn backend.app:app --port 8000 --reload
+
+# 5. Lancer les tests
+python -m pytest tests/test_vision/ -v
 ```
 
 ---
@@ -245,21 +244,22 @@ Compare deux embeddings (calcul purement local, < 1 ms).
 
 ```
 vision_service/
-├── __init__.py       # Package Python
 ├── detector.py       # YOLOFaceDetector (YOLO v8, Singleton)
 ├── embedder.py       # ArcFaceEmbedder (InsightFace buffalo_l, Singleton)
-├── pipeline.py       # Pipeline YOLO → Crop → ArcFace + métriques
+├── pipeline.py       # Pipeline YOLO -> Crop -> ArcFace + metriques
 └── api.py            # FastAPI :8001 (/health, /extract, /compare)
 
 backend/vision/
-├── service.py        # Client HTTP httpx → microservice Vision
+├── service.py        # Client HTTP httpx -> microservice Vision
 └── routes.py         # Routes /register-face, DELETE /face, /status
 
-scripts/
-└── download_models.py  # Téléchargement yolov8n-face.pt + buffalo_l
+backend/sessions/
+└── routes.py         # join_session (snapshot + latence) + manual-attend [NOUVEAU]
 
-data/models/
-└── yolov8n-face.pt   # Modèle YOLO (téléchargé par download_models.py)
+backend/models/
+└── attendance.py     # snapshot_url Column [AJOUTE]
+
+update_db.py          # Migration snapshot_url [AJOUTE]
 
 tests/test_vision/
 └── test_pipeline.py  # 6 tests unitaires (mocks YOLO + ArcFace)
