@@ -1,4 +1,4 @@
-# Module de Reconnaissance Faciale — v2.0
+# Module de Reconnaissance Faciale
 
 ## Vue d'ensemble
 

@@ -1,24 +1,30 @@
 # Documentation — SmartLearn-Presence RAG
 
-Ce dossier regroupe la documentation du projet, séparée en deux publics distincts :
+Ce dossier regroupe la documentation officielle du projet SmartLearn-Presence RAG, structurée pour deux publics distincts :
 
-- **[`technique/`](./technique/)** — pour un développeur qui installe, maintient ou fait évoluer le code.
-- **[`utilisateur/`](./utilisateur/)** — pour l'enseignant qui utilise la plateforme au quotidien.
+- **[`technique/`](./technique/)** — Pour les développeurs, ingénieurs MLOps et administrateurs système.
+- **[`utilisateur/`](./utilisateur/)** — Pour les enseignants et étudiants utilisant la plateforme.
 
-## Sommaire technique
+---
+
+## 🛠️ Sommaire Technique
+
 | Fichier | Contenu |
 |---|---|
-| [`architecture.md`](./technique/architecture.md) | Architecture 3-tiers, sécurité, déploiement, modélisation des données, pipeline IA |
-| [`installation.md`](./technique/installation.md) | Prérequis, dépendances, configuration, lancement du projet |
-| [`api.md`](./technique/api.md) | Endpoints des 4 services backend (Auth, Vision, Engagement, RAG) |
-| [`base_de_donnees.md`](./technique/base_de_donnees.md) | Schéma des tables PostgreSQL, relations, contraintes |
-| [`glossaire.md`](./technique/glossaire.md) | Définition de tous les acronymes et termes techniques du projet |
+| [`architecture.md`](./technique/architecture.md) | Architecture 3-tiers, sécurité AES-256, microservices et pipelines IA |
+| [`installation.md`](./technique/installation.md) | Prérequis, installation des dépendances, variables d'environnement et démarrage |
+| [`api.md`](./technique/api.md) | Spécification des endpoints REST (Auth, Sessions, Vision, Engagement, RAG) |
+| [`base_de_donnees.md`](./technique/base_de_donnees.md) | Schéma des tables PostgreSQL, clés étrangères et index |
+| [`vision.md`](./technique/vision.md) | Microservice Vision (Reconnaissance faciale ArcFace + YOLOv8n-face) |
+| [`engagement.md`](./technique/engagement.md) | Module d'analyse d'engagement SOTA (L2CS-Net + HSEmotion + OneEuroFilter) |
+| [`glossaire.md`](./technique/glossaire.md) | Glossaire de tous les termes techniques et acronymes |
 
-## Sommaire utilisateur
+---
+
+## 👨‍🏫 Sommaire Utilisateur
+
 | Fichier | Contenu |
 |---|---|
-| [`prise_en_main.md`](./utilisateur/prise_en_main.md) | Connexion, démarrage d'une séance |
-| [`guide_enseignant.md`](./utilisateur/guide_enseignant.md) | Lecture du tableau de bord, alertes, recommandations |
-| [`faq.md`](./utilisateur/faq.md) | Questions fréquentes |
-
-> 📌 Ce dossier est vivant : chaque module documenté ici doit être mis à jour dès qu'il est développé, pas seulement en fin de stage (semaine 10). Les sections marquées `🚧 TODO` sont à compléter au fur et à mesure de l'avancement du code.
+| [`prise_en_main.md`](./utilisateur/prise_en_main.md) | Inscription, connexion et premier lancement |
+| [`guide_enseignant.md`](./utilisateur/guide_enseignant.md) | Tableau de bord enseignant, suivi de séance, alertes d'attention et conseils pédagogiques |
+| [`faq.md`](./utilisateur/faq.md) | Foire aux questions et résolution de problèmes courants |

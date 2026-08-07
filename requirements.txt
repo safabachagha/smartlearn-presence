@@ -1,31 +1,51 @@
-# Vision & Reconnaissance Faciale — Microservice (port 8001)
-opencv-python-headless>=4.8.0   # OpenCV sans interface graphique
-insightface>=0.7.3               # ArcFace buffalo_l (embedding 512 dims, 99.77% LFW)
-onnxruntime>=1.16.0              # Moteur CPU pour les modèles InsightFace ONNX
-ultralytics>=8.0.0               # YOLO v8 — détection de visages rapide sur CPU
-cryptography>=41.0.0             # Chiffrement AES-256-GCM des embeddings (RGPD)
-numpy>=1.24.0                    # Manipulation des vecteurs (512 dimensions)
-httpx>=0.27.0                    # Client HTTP async — appels inter-microservices
+# ─── Vision & Reconnaissance Faciale — Microservice Vision (port 8001) ────────
 
-# RAG
+# Détection faciale & landmarks
+opencv-python-headless>=4.8.0   # OpenCV sans GUI (headless pour serveur)
+mediapipe>=0.10.9                # FaceMesh 478 landmarks + iris (gaze estimation)
+ultralytics>=8.0.0               # YOLOv8 — fallback détection visage
+
+# Embeddings biométriques (reconnaissance de présence)
+insightface>=0.7.3               # ArcFace buffalo_l (512 dims, 99.77% LFW)
+
+# Estimation de pose de tête (6DRepNet — optionnel, fallback solvePnP si absent)
+# sixdrepnet>=0.1.6              # Décommenter si disponible sur votre plateforme
+
+# Analyse d'émotions SOTA (EmotiEffLib — 8 classes Ekman + valence/arousal)
+hsemotion-onnx>=0.3.0            # EfficientNet-B0 ONNX — 8 émotions + VA
+
+# Inférence ONNX (commun à InsightFace + BiLSTM + hsemotion)
+onnxruntime>=1.16.0              # Moteur CPU ONNX Runtime
+
+# BiLSTM temporel d'engagement (PyTorch — fallback si ONNX absent)
+torch>=2.1.0                     # Backend PyTorch (BiLSTM + export ONNX)
+torchvision>=0.16.0              # Transforms d'images
+
+# Utilitaires image & chiffrement
+numpy>=1.24.0                    # Manipulation vectorielle
+Pillow>=10.0.0                   # Traitement images PIL
+cryptography>=41.0.0             # Chiffrement AES-256-GCM des embeddings (RGPD)
+
+# Communication inter-services
+httpx>=0.27.0                    # Client HTTP async (appels backend → vision)
+
+# ─── RAG & Recommandations (Module 5) ─────────────────────────────────────────
 chromadb>=0.4.0
 sentence-transformers>=2.2.0
-llama-index>=0.10.0
 langchain>=0.1.0
 
-# Backend
+# ─── Backend FastAPI (port 8000) ───────────────────────────────────────────────
 fastapi>=0.104.0
 uvicorn>=0.24.0
 sqlalchemy>=2.0.0
-psycopg2-binary>=2.9.9
-python-jose[cryptography]>=3.3.0
-passlib[bcrypt]>=1.7.4
+psycopg2-binary>=2.9.9           # Driver PostgreSQL
+python-jose[cryptography]>=3.3.0  # JWT tokens
+passlib[bcrypt]>=1.7.4           # Hachage mots de passe
+python-multipart>=0.0.6          # Upload de fichiers FastAPI
 
-# Frontend (Streamlit - si utilisé)
-streamlit>=1.29.0
-
-# Utilitaires
+# ─── Utilitaires & Tests ───────────────────────────────────────────────────────
 python-dotenv>=1.0.0
 pytest>=7.2.0
-pydantic>=2.0.0
+pytest-asyncio>=0.21.0
+pydantic[email]>=2.0.0
 email-validator>=2.0.0

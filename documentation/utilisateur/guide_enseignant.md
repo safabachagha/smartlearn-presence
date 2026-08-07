@@ -68,18 +68,22 @@ Quand le service Vision redemmarre, une notification verte apparait :
 
 ## Comprendre le score d'engagement
 
-Le score global combine trois indicateurs ponderes :
+Le score global sur 100 combine trois indicateurs pondérés selon les exigences scientifiques du projet :
 
-| Indicateur | Ce qu'il mesure | Seuil de bon niveau |
+| Indicateur | Modèle & Pondération | Description |
 |---|---|---|
-| Taux de presence | Le visage de l'etudiant est-il detecte a l'ecran ? | > 80 % |
-| Direction du regard | L'etudiant regarde-t-il l'ecran ? | > 70 % |
-| Expression | L'expression faciale est-elle positive/attentive ? | > 60 % |
-| **Score global** | Moyenne ponderee des trois | **> 70 = bon niveau** |
+| **Présence du visage** | YOLOv8n-face (**40 %**) | Détection de la présence effective de l'étudiant face à sa caméra |
+| **Direction du regard** | L2CS-Net ResNet-50 (**30 %**) | Estimation angulaire et fonction gaussienne 2D ($\sigma=20^\circ$) de la fovéa |
+| **Expression & Valence** | HSEmotion ONNX (**30 %**) | Valence émotionnelle et modèle circumplex de Russell (1980) |
+| **Score global** | **Moyenne pondérée ($\times 100$)** | **≥ 75 = Très élevé · ≥ 50 = Élevé · ≥ 25 = Faible · < 25 = Très faible** |
 
-## Comprendre les alertes de decrochage
+## Comprendre les alertes de décrochage (EWMA)
 
-Une alerte apparait lorsque le score d'engagement d'un etudiant **descend sous 50** pendant **5 minutes consecutives**. L'alerte disparait quand l'etudiant redevient engage.
+Les alertes sont individualisées par étudiant et calculées sur une fenêtre glissante de 5 minutes avec décroissance exponentielle (demi-vie 30s) et régression linéaire :
+
+- 🟡 **Alerte WARNING** : Déclenchée si la moyenne mobile pondérée (EWMA) de l'étudiant descend sous **60 %** pendant 5 minutes.
+- 🔴 **Alerte CRITICAL** : Déclenchée si la moyenne descend sous **60 %** ET présente une forte tendance de chute (pente $< -0.3$).
+- **Résolution automatique** : L'alerte se résout automatiquement dès que l'attention de l'étudiant remonte durablement au-dessus du seuil.
 
 ## Lire une recommandation pedagogique
 

@@ -24,37 +24,30 @@ Plateforme intelligente de E-Learning combinant **reconnaissance faciale automat
 
 ## Structure du Projet
 
-```
+```text
 smartlearn-presence/
-├── backend/            # API FastAPI (Auth, Vision, Engagement, RAG)
-├── frontend/           # Interface Streamlit (tableau de bord enseignant)
-├── data/               # Base vectorielle ChromaDB + photos de référence
+├── backend/            # Microservice Métier FastAPI (Auth, Sessions, Présence, RAG)
+├── ai_engine/          # Microservice IA (Face Recognition + Engagement)
+├── frontend/           # Interface Utilisateur (React / Vite)
+├── data/               # Base RAG, Modèles IA, Visages et Avatars
 ├── documentation/      # Documentation technique et utilisateur
 ├── documents/          # Cahier des charges et annexes
-├── tests/              # Tests unitaires
+├── tests/              # Tests unitaires automatisés
 ├── requirements.txt
 └── README.md
 ```
 
-## Installation rapide
+## Lancement rapide des services
 
 ```bash
-# 1. Créer et activer l'environnement virtuel
-python -m venv venv
-venv\Scripts\activate        # Windows
+# 1. Microservice IA (Port 8001)
+uvicorn ai_engine.api:app --port 8001 --reload
 
-# 2. Installer les dépendances
-pip install -r requirements.txt
+# 2. Microservice Backend Métier (Port 8000)
+uvicorn backend.app:app --port 8000 --reload
 
-# 3. Configurer les variables d'environnement
-copy .env.example .env
-# Renseigner les clés dans .env
-
-# 4. Lancer le backend
-uvicorn backend.app:app --reload --port 8000
-
-# 5. Lancer le frontend (second terminal)
-streamlit run frontend/app.py
+# 3. Application Frontend (Port 5173 / 3000)
+cd frontend && npm run dev
 ```
 
 > 📖 Pour le détail complet de l'installation, voir [`documentation/technique/installation.md`](./documentation/technique/installation.md).

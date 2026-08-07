@@ -84,7 +84,7 @@ def _make_detector_mock(num_faces: int, embedding: np.ndarray = EMBEDDING_A):
     Construit un mock du YOLOFaceDetector.
     num_faces contrôle le nombre de FaceDetection retournées.
     """
-    from vision_service.detector import FaceDetection
+    from ai_engine.face_recognition.detector import FaceDetection
 
     mock = MagicMock()
     detections = [
@@ -109,8 +109,8 @@ def _make_embedder_mock(embedding: np.ndarray):
 class TestPipeline:
     """Tests du pipeline process_face_image."""
 
-    @patch("vision_service.pipeline.ArcFaceEmbedder.get_instance")
-    @patch("vision_service.pipeline.YOLOFaceDetector.get_instance")
+    @patch("ai_engine.face_recognition.pipeline.ArcFaceEmbedder.get_instance")
+    @patch("ai_engine.face_recognition.pipeline.YOLOFaceDetector.get_instance")
     def test_01_no_face_raises_value_error(self, mock_detector_factory, mock_embedder_factory):
         """
         GIVEN : Une image sans visage détectable
@@ -120,13 +120,13 @@ class TestPipeline:
         mock_detector_factory.return_value = _make_detector_mock(num_faces=0)
         mock_embedder_factory.return_value = _make_embedder_mock(EMBEDDING_A)
 
-        from vision_service.pipeline import process_face_image
+        from ai_engine.face_recognition.pipeline import process_face_image
 
         with pytest.raises(ValueError, match="Aucun visage détecté"):
             process_face_image(make_blank_image())
 
-    @patch("vision_service.pipeline.ArcFaceEmbedder.get_instance")
-    @patch("vision_service.pipeline.YOLOFaceDetector.get_instance")
+    @patch("ai_engine.face_recognition.pipeline.ArcFaceEmbedder.get_instance")
+    @patch("ai_engine.face_recognition.pipeline.YOLOFaceDetector.get_instance")
     def test_02_one_face_returns_512_dim_embedding(self, mock_detector_factory, mock_embedder_factory):
         """
         GIVEN : Une image avec exactement 1 visage
@@ -136,7 +136,7 @@ class TestPipeline:
         mock_detector_factory.return_value = _make_detector_mock(num_faces=1)
         mock_embedder_factory.return_value = _make_embedder_mock(EMBEDDING_A)
 
-        from vision_service.pipeline import process_face_image
+        from ai_engine.face_recognition.pipeline import process_face_image
 
         result = process_face_image(make_single_face_image())
 
@@ -145,8 +145,8 @@ class TestPipeline:
         assert abs(np.linalg.norm(result.embedding) - 1.0) < 1e-5, \
             "L'embedding doit être normalisé (norme L2 ≈ 1)"
 
-    @patch("vision_service.pipeline.ArcFaceEmbedder.get_instance")
-    @patch("vision_service.pipeline.YOLOFaceDetector.get_instance")
+    @patch("ai_engine.face_recognition.pipeline.ArcFaceEmbedder.get_instance")
+    @patch("ai_engine.face_recognition.pipeline.YOLOFaceDetector.get_instance")
     def test_03_multiple_faces_raises_value_error(self, mock_detector_factory, mock_embedder_factory):
         """
         GIVEN : Une image avec 2 visages détectés
@@ -156,7 +156,7 @@ class TestPipeline:
         mock_detector_factory.return_value = _make_detector_mock(num_faces=2)
         mock_embedder_factory.return_value = _make_embedder_mock(EMBEDDING_A)
 
-        from vision_service.pipeline import process_face_image
+        from ai_engine.face_recognition.pipeline import process_face_image
 
         with pytest.raises(ValueError, match="2 visages détectés"):
             process_face_image(make_two_faces_image())
@@ -170,7 +170,7 @@ class TestPipeline:
         Note : Ce test valide mathématiquement le mécanisme de comparaison,
                indépendamment des modèles IA.
         """
-        from vision_service.pipeline import compare_embeddings
+        from ai_engine.face_recognition.pipeline import compare_embeddings
 
         score, is_match = compare_embeddings(EMBEDDING_A, EMBEDDING_A_NOISY)
 
@@ -186,7 +186,7 @@ class TestPipeline:
         WHEN  : compare_embeddings() est appelé
         THEN  : Score de similarité cosinus < 0.50 (personnes différentes)
         """
-        from vision_service.pipeline import compare_embeddings
+        from ai_engine.face_recognition.pipeline import compare_embeddings
 
         score, is_match = compare_embeddings(EMBEDDING_A, EMBEDDING_B)
 
@@ -196,8 +196,8 @@ class TestPipeline:
         )
         assert is_match is False, "Deux personnes différentes ne doivent pas être reconnues comme correspondantes."
 
-    @patch("vision_service.pipeline.ArcFaceEmbedder.get_instance")
-    @patch("vision_service.pipeline.YOLOFaceDetector.get_instance")
+    @patch("ai_engine.face_recognition.pipeline.ArcFaceEmbedder.get_instance")
+    @patch("ai_engine.face_recognition.pipeline.YOLOFaceDetector.get_instance")
     def test_06_pipeline_meets_latency_target(self, mock_detector_factory, mock_embedder_factory):
         """
         GIVEN : Modèles mockés (instantanés — 0 ms de traitement IA)
@@ -210,7 +210,7 @@ class TestPipeline:
         mock_detector_factory.return_value = _make_detector_mock(num_faces=1)
         mock_embedder_factory.return_value = _make_embedder_mock(EMBEDDING_A)
 
-        from vision_service.pipeline import process_face_image
+        from ai_engine.face_recognition.pipeline import process_face_image
 
         start = time.perf_counter()
         result = process_face_image(make_single_face_image())

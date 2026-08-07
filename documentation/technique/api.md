@@ -138,13 +138,16 @@ Reponse si service indisponible :
 
 ---
 
-## Service Engagement [EN COURS]
+## Service Engagement (Analyse & Alertes d'Attention) [IMPLEMENTE]
 
 | Methode | Route | Description | Auth requise |
 |---|---|---|---|
-| `POST` | `/engagement/record` | Enregistrer un score d'engagement instantane | Oui |
-| `GET` | `/engagement/session/{session_id}` | Historique d'engagement d'une seance | Oui (enseignant) |
-| `GET` | `/engagement/alerts/{session_id}` | Alertes de decrochage d'une seance | Oui (enseignant) |
+| `POST` | `/engagement/frame` | Transmettre une frame webcam pour analyse et suivi | Oui (Etudiant) |
+| `GET` | `/engagement/session/{session_id}/stats` | Statistiques globales d'engagement de la séance | Oui (Enseignant) |
+| `GET` | `/engagement/session/{session_id}/timeline` | Courbe temporelle minute par minute de la séance | Oui (Enseignant) |
+| `GET` | `/engagement/session/{session_id}/alerts` | Alertes de baisse d'attention de la séance | Oui (Enseignant) |
+| `GET` | `/engagement/me` | Synthèse individuelle d'engagement de l'étudiant | Oui (Etudiant) |
+| `GET` | `/engagement/class` | Synthèse globale de la classe pour l'enseignant | Oui (Enseignant) |
 
 ---
 

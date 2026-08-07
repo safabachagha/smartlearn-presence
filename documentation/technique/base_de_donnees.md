@@ -65,29 +65,36 @@ Une détection de présence pour un étudiant sur une séance donnée (0..* par 
 ### `ENGAGEMENT_RECORDS`
 Suivi temporel du score d'engagement d'un étudiant pendant une séance.
 
-| Champ | Type | Description | Données de test |
-|---|---|---|---|
-| `id` | uuid | Identifiant unique | - |
-| `session_id` | uuid | Référence vers `SESSIONS` | - |
-| `student_id` | uuid | Référence vers `USERS` | - |
-| `recorded_at` | timestamp | Horodatage de mesure | - |
-| `presence_score` | float | Sous-score de présence du visage | - |
-| `gaze_score` | float | Sous-score de direction du regard | - |
-| `expression_score` | float | Sous-score d'expression faciale | - |
-| `engagement_score` | float | Score global pondéré | - |
+| Champ | Type | Description |
+|---|---|---|
+| `id` | uuid | Identifiant unique |
+| `session_id` | uuid | Référence vers `SESSIONS` |
+| `student_id` | uuid | Référence vers `USERS` |
+| `recorded_at` | timestamp | Horodatage de mesure |
+| `presence_score` | float | Sous-score de présence du visage (YOLOv8n-face) |
+| `gaze_score` | float | Sous-score de direction du regard (L2CS-Net) |
+| `expression_score` | float | Sous-score d'expression faciale (HSEmotion) |
+| `engagement_score` | float | Score global pondéré (Formule CDC) |
+| `emotion_label` | string | Libellé de l'émotion détectée |
+| `gaze_direction` | string | Quadrant du regard (center, left, right, up, down) |
+| `raw_yaw` | float | Angle yaw en degrés |
+| `raw_pitch` | float | Angle pitch en degrés |
+| `raw_valence` | float | Score de valence émotionnelle |
 
 **Méthodes** : `EnregistrerScore()`, `CalculerEngagement()`
 
 ### `ENGAGEMENT_ALERTS`
-Une alerte de décrochage, déclenchée par une séance lorsque le score d'engagement chute sous le seuil critique.
+Alerte de décrochage individualisée par étudiant, déclenchée via l'analyse EWMA (half_life 30s) et pente de régression sur 5 minutes.
 
-| Champ | Type | Description | Données de test |
-|---|---|---|---|
-| `id` | uuid | Identifiant unique | - |
-| `session_id` | uuid | Référence vers `SESSIONS` | - |
-| `triggered_at` | timestamp | Horodatage de déclenchement | - |
-| `engagement_score` | float | Score ayant déclenché l'alerte | - |
-| `resolved_at` | timestamp | Horodatage de résolution (nullable) | - |
+| Champ | Type | Description |
+|---|---|---|
+| `id` | uuid | Identifiant unique |
+| `session_id` | uuid | Référence vers `SESSIONS` |
+| `student_id` | uuid | Référence vers `USERS` (étudiant concerné) |
+| `triggered_at` | timestamp | Horodatage de déclenchement |
+| `engagement_score` | float | Score ayant déclenché l'alerte |
+| `alert_level` | string | Niveau d'alerte (`WARNING` ou `CRITICAL`) |
+| `resolved_at` | timestamp | Horodatage de résolution (nullable) |
 
 **Méthodes** : `DeclencherAlerte()`, `ResoudreAlerte()`
 

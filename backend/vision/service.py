@@ -55,8 +55,8 @@ async def extract_face_embedding(image_bytes: bytes) -> np.ndarray:
             )
         except httpx.ConnectError:
             raise RuntimeError(
-                "Le microservice Vision (port 8001) est inaccessible. "
-                "Lancez-le avec : uvicorn vision_service.api:app --port 8001"
+                "Le microservice AI Engine (port 8001) est inaccessible. "
+                "Lancez-le avec : uvicorn ai_engine.api:app --port 8001"
             )
         except httpx.TimeoutException:
             raise RuntimeError(

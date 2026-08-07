@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional
 from uuid import UUID
@@ -7,7 +7,7 @@ class UserCreate(BaseModel):
     """
     Schéma Pydantic pour la validation lors de la création d'un utilisateur (inscription).
     """
-    email: EmailStr = Field(..., description="Adresse email unique de l'utilisateur")
+    email: str = Field(..., description="Adresse email unique de l'utilisateur")
     password: str = Field(..., min_length=6, description="Mot de passe en clair (minimum 6 caractères)")
     full_name: str = Field(..., min_length=2, description="Nom complet de l'utilisateur")
     role: str = Field(..., description="Rôle de l'utilisateur : 'teacher' ou 'student'")
@@ -30,7 +30,7 @@ class UserResponse(BaseModel):
     Masque le mot de passe pour la sécurité.
     """
     id: UUID
-    email: EmailStr
+    email: str
     full_name: str
     role: str
     is_active: bool
@@ -57,7 +57,7 @@ class UserLogin(BaseModel):
     """
     Schéma Pydantic pour la validation de la requête de connexion (login).
     """
-    email: EmailStr
+    email: str
     password: str
 
 class Token(BaseModel):
@@ -85,13 +85,13 @@ class UserUpdate(BaseModel):
     Schéma pour la mise à jour du profil utilisateur.
     """
     full_name: Optional[str] = Field(None, min_length=2, description="Nouveau nom complet de l'utilisateur")
-    email: Optional[EmailStr] = Field(None, description="Nouvelle adresse e-mail")
+    email: Optional[str] = Field(None, description="Nouvelle adresse e-mail")
 
 class ForgotPassword(BaseModel):
     """
     Schéma pour la demande de réinitialisation de mot de passe.
     """
-    email: EmailStr = Field(..., description="Adresse email de l'utilisateur")
+    email: str = Field(..., description="Adresse email de l'utilisateur")
 
 class ResetPassword(BaseModel):
     """
@@ -106,4 +106,5 @@ class ChangePassword(BaseModel):
     """
     old_password: str = Field(..., description="Ancien mot de passe de l'utilisateur")
     new_password: str = Field(..., min_length=6, description="Nouveau mot de passe (minimum 6 caractères)")
+
 

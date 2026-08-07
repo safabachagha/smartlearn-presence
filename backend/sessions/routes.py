@@ -308,7 +308,7 @@ async def join_session(
     ).first()
 
     import os
-    os.makedirs("uploads/attendances", exist_ok=True)
+    os.makedirs("data/faces", exist_ok=True)
 
     if not db_attendance:
         db_attendance = Attendance(
@@ -323,11 +323,11 @@ async def join_session(
 
     # Sauvegarder la photo instantanée de présence
     snapshot_filename = f"{db_attendance.id}.jpg"
-    snapshot_path = os.path.join("uploads", "attendances", snapshot_filename)
+    snapshot_path = os.path.join("data", "faces", snapshot_filename)
     with open(snapshot_path, "wb") as f:
         f.write(image_bytes)
 
-    db_attendance.snapshot_url = f"/uploads/attendances/{snapshot_filename}"
+    db_attendance.snapshot_url = f"/data/faces/{snapshot_filename}"
     db.add(db_attendance)
     db.commit()
         

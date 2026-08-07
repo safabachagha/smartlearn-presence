@@ -27,7 +27,7 @@ venv/
 env/
 ENV/
 
-# Configuration (Keep secrets out of version control)
+# Configuration
 .env
 .env.local
 .secrets/
@@ -38,11 +38,16 @@ ENV/
 *.db
 data/chromadb/
 
-# Fichiers de données (Photos, bases documentaires)
-data/faces/*
-!data/faces/.gitkeep
+# Fichiers de données sensibles/lourds (Images & RAG)
 data/knowledge_base/*
 !data/knowledge_base/.gitkeep
+data/models/*
+!data/models/.gitkeep
+!data/models/yolov8n-face.pt
+data/faces/*
+!data/faces/.gitkeep
+data/avatars/*
+!data/avatars/.gitkeep
 
 # IDEs
 .idea/
@@ -50,5 +55,5 @@ data/knowledge_base/*
 *.swp
 *.swo
 
-# MacOS
+# OS
 .DS_Store

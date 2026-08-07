@@ -13,7 +13,7 @@ SmartLearn-Presence RAG est une application **client-serveur en architecture 3-t
 
 | Couche | Technologie | Rôle |
 |---|---|---|
-| Présentation | Streamlit | Interface web, tableau de bord enseignant |
+| Présentation | React + Vite | Interface web interactive (Espaces Étudiant et Enseignant) |
 | Métier | FastAPI (4 services) | Auth · Vision · Engagement · RAG |
 | Accès aux données | PostgreSQL + ChromaDB | Données relationnelles + stockage vectoriel |
 
@@ -26,9 +26,9 @@ Le backend FastAPI est découpé par capacité métier (et non en MVC), chaque s
 | Service | Responsabilité | Bibliothèque clé |
 |---|---|---|
 | **Auth** | Authentification, gestion des comptes, consentement RGPD | JWT |
-| **Vision** | Détection et reconnaissance faciale | InsightFace |
-| **Engagement** | Analyse de l'attention (regard, expression) | EmotionLLM |
-| **RAG** | Génération des recommandations pédagogiques | LlamaIndex |
+| **Vision** | Détection et reconnaissance faciale | InsightFace / YOLOv8n-face |
+| **Engagement** | Analyse de l'attention (regard L2CS, émotions HSEmotion) | L2CS-Net + HSEmotion + OneEuroFilter |
+| **RAG** | Génération des recommandations pédagogiques | LlamaIndex / Gemini |
 
 ## Choix technologiques
 
@@ -36,8 +36,8 @@ Voici les justifications des technologies retenues pour les différentes couches
 
 | Composant | Technologie Choisie | Principales Alternatives | Justification du Choix |
 |---|---|---|---|
-| **Backend API** | **FastAPI** | Flask, Django REST | FastAPI est natif asynchrone (meilleures performances), génère la documentation Swagger automatiquement (essentiel pour le test) et utilise Pydantic pour une validation stricte des données. |
-| **Interface (Frontend)** | **Streamlit** | React, Vue.js, Django Templates | Streamlit permet de développer rapidement des tableaux de bord interactifs pour la data science/IA directement en Python, ce qui accélère la livraison sans nécessiter de compétence avancée en JavaScript. |
+| **Backend API** | **FastAPI** | Flask, Django REST | FastAPI est natif asynchrone (meilleures performances), génère la documentation Swagger automatiquement et utilise Pydantic pour une validation stricte des données. |
+| **Interface (Frontend)** | **React + Vite** | Streamlit, Vue.js, Django Templates | React + Vite offre une SPA ultra-rapide, modulaire, avec composants riches et réactifs pour la webcam et le suivi en temps réel. |
 | **Base Vectorielle** | **ChromaDB** | FAISS, Pinecone, PGVector | ChromaDB est optimisée pour s'intégrer nativement avec LlamaIndex et LangChain. Contrairement à Pinecone, elle peut être hébergée localement sans coût (open source). |
 | **SGBD Relationnel** | **PostgreSQL** | MySQL, SQLite | PostgreSQL est le standard de l'industrie pour les applications de production, robuste pour les liaisons complexes et supporte nativement le type UUID et les contraintes relationnelles fortes. |
 | **Reconnaissance** | **InsightFace** | dlib, OpenCV EigenFaces | InsightFace (ArcFace) offre la meilleure précision sur des visages partiellement masqués ou inclinés par rapport aux algorithmes traditionnels. |

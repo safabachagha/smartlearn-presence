@@ -213,10 +213,10 @@ async def upload_avatar(
 ):
     """
     Permet à l'utilisateur d'ajouter ou modifier sa photo de profil.
-    Sauvegarde l'image dans uploads/avatars/{user_id}.jpg et met à jour photo_url.
+    Sauvegarde l'image dans data/avatars/{user_id}.jpg et met à jour photo_url.
     """
     import os
-    os.makedirs("uploads/avatars", exist_ok=True)
+    os.makedirs("data/avatars", exist_ok=True)
     
     contents = await file.read()
     if not contents:
@@ -226,11 +226,11 @@ async def upload_avatar(
         )
         
     filename = f"{current_user.id}.jpg"
-    file_path = os.path.join("uploads", "avatars", filename)
+    file_path = os.path.join("data", "avatars", filename)
     with open(file_path, "wb") as f:
         f.write(contents)
         
-    current_user.photo_url = f"/uploads/avatars/{filename}"
+    current_user.photo_url = f"/data/avatars/{filename}"
     db.add(current_user)
     db.commit()
     db.refresh(current_user)
@@ -259,7 +259,7 @@ def delete_avatar(
     import os
     if current_user.photo_url:
         filename = f"{current_user.id}.jpg"
-        file_path = os.path.join("uploads", "avatars", filename)
+        file_path = os.path.join("data", "avatars", filename)
         if os.path.exists(file_path):
             try:
                 os.remove(file_path)

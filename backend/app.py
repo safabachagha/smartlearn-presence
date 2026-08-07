@@ -5,6 +5,7 @@ from backend.auth.routes import router as auth_router
 from backend.sessions.routes import router as sessions_router
 from backend.vision.routes import router as vision_router
 from backend.attendance.routes import router as attendance_router
+from backend.engagement.routes import router as engagement_router
 
 app = FastAPI(
     title="SmartLearn-Presence RAG API",
@@ -22,16 +23,28 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Serve static files (avatars, etc.)
+from backend.config.database import Base, engine
+import backend.models.user
+import backend.models.session
+import backend.models.engagement
+import backend.models.attendance
+
+# Création/vérification automatique des tables en base de données au démarrage
+Base.metadata.create_all(bind=engine)
+
+# Serve static files (faces, avatars, etc.)
 import os
-os.makedirs("uploads/avatars", exist_ok=True)
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+os.makedirs("data/faces", exist_ok=True)
+os.makedirs("data/avatars", exist_ok=True)
+app.mount("/data", StaticFiles(directory="data"), name="data")
 
 # Enregistrement des routeurs de l'API avec le préfixe standardisé
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(sessions_router, prefix="/api/v1")
 app.include_router(vision_router, prefix="/api/v1")
 app.include_router(attendance_router, prefix="/api/v1")
+app.include_router(engagement_router, prefix="/api/v1")
+
 
 @app.get("/")
 def read_root():
