@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle, Zap, Trophy, Sparkles, FileText, Activity,
-  UserCheck, Clock, RefreshCcw, TrendingUp, Users, ArrowRight
+  UserCheck, Clock, RefreshCcw, TrendingUp, Users, ArrowRight, Loader2
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import Layout from "../components/Layout";
@@ -42,8 +42,12 @@ export default function TeacherDashboard() {
   const [engagementStats, setEngagementStats] = useState(null);
   const [timelineData, setTimelineData]       = useState([]);
   const [alertsList, setAlertsList]           = useState([]);
-  const [recommendations, setRecommendations] = useState([]);
   const [lastUpdate, setLastUpdate]           = useState(null);
+
+  // ── RAG Recommandations ──────────────────────────────────────────────────
+  const [ragRecommendations, setRagRecommendations] = useState("");
+  const [ragSources, setRagSources]                 = useState([]);
+  const [ragLoading, setRagLoading]                 = useState(false);
 
   // ── Charge la séance active (s'il y en a une) ────────────────────────────
   const loadActive = useCallback(async () => {
@@ -65,25 +69,59 @@ export default function TeacherDashboard() {
       setEngagementStats(null);
       setTimelineData([]);
       setAlertsList([]);
-      setRecommendations([]);
       return;
     }
     try {
-      const [detail, stats, timeline, alerts, recs] = await Promise.all([
+      const [detail, stats, timeline, alerts] = await Promise.all([
         api.sessionDetail(activeSession.id, token).catch(() => null),
         api.getEngagementStats(activeSession.id, token).catch(() => null),
         api.getEngagementTimeline(activeSession.id, token).catch(() => []),
         api.getEngagementAlerts(activeSession.id, token).catch(() => []),
-        api.recommendations(token).catch(() => null),
       ]);
-      if (detail)              setSessionDetail(detail);
-      if (stats)               setEngagementStats(stats);
+      if (detail)                  setSessionDetail(detail);
+      if (stats)                   setEngagementStats(stats);
       if (Array.isArray(timeline)) setTimelineData(timeline);
       if (Array.isArray(alerts))   setAlertsList(alerts);
-      if (recs?.recommendations)   setRecommendations(recs.recommendations);
       setLastUpdate(new Date());
     } catch { /* silencieux */ }
   }, [activeSession, token]);
+
+  // ── Génération RAG des recommandations (à la demande) ────────────────────
+  const generateRagReco = useCallback(async () => {
+    if (!activeSession) return;
+    setRagLoading(true);
+    try {
+      const score    = engagementStats?.global_engagement_score ?? 0;
+      const presence = engagementStats?.presence_rate ?? (sessionDetail?.attendances?.length > 0 ? 95 : 0);
+      const drops    = alertsList.map((a) =>
+        a.period_start ? `${a.period_start}–${a.period_end}` : "Période détectée"
+      );
+      const result = await api.ragRecommendations(
+        activeSession.id,
+        { presence, score, drop_periods: drops },
+        token
+      );
+      if (result?.recommendations) {
+        setRagRecommendations(result.recommendations);
+        setRagSources(result.sources_used || []);
+      }
+    } catch {
+      toast.error("Impossible de générer les recommandations (vérifiez la clé Gemini dans .env).");
+    } finally { setRagLoading(false); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSession, engagementStats, alertsList, token]);
+
+  // ── Auto-chargement des recommandations sauvegardées ──────────────────────
+  useEffect(() => {
+    if (!activeSession) return;
+
+    // Charger les sauvegardes RAG s'il y en a (sans pilonner l'API Gemini toutes les 15s)
+    api.ragSavedArtifacts(activeSession.id, token).then((saved) => {
+      if (saved?.recommendations) {
+        setRagRecommendations(saved.recommendations);
+      }
+    }).catch(() => { /* silencieux */ });
+  }, [activeSession?.id, token]);
 
   useEffect(() => {
     pollDashboard();
@@ -216,25 +254,52 @@ export default function TeacherDashboard() {
               )}
             </div>
 
-            {/* Recommandations pédagogiques */}
-            <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50/50 to-purple-50/30 p-4 shadow-sm flex-1">
-              <h4 className="text-xs font-extrabold text-indigo-900 uppercase tracking-wider flex items-center gap-2 mb-3">
-                <Sparkles size={15} className="text-indigo-600" />
-                Recommandations pédagogiques
-              </h4>
-              {recommendations.length === 0 ? (
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  💡 Proposez un mini-quiz ou un échange oral après 30 minutes de cours pour remobiliser l'attention collective.
+            {/* Recommandations RAG pédagogiques */}
+            <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50/50 to-purple-50/30 p-4 shadow-sm flex-1 flex flex-col">
+              <div className="flex items-center justify-between mb-3">
+                <h4 className="text-xs font-extrabold text-indigo-900 uppercase tracking-wider flex items-center gap-2">
+                  <Sparkles size={15} className="text-indigo-600" />
+                  Recommandations pédagogiques
+                </h4>
+                <button
+                  onClick={generateRagReco}
+                  disabled={ragLoading || !activeSession}
+                  className="flex items-center gap-1 text-[10px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1.5 rounded-lg transition-all disabled:opacity-50"
+                  title={!activeSession ? "Lancez une séance d'abord" : "Générer depuis la base pédagogique"}
+                >
+                  {ragLoading ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
+                  {ragLoading ? "Génération…" : "Générer"}
+                </button>
+              </div>
+
+              {ragLoading && (
+                <div className="flex-1 flex items-center justify-center py-4">
+                  <div className="flex flex-col items-center gap-2">
+                    <Loader2 size={20} className="animate-spin text-indigo-500" />
+                    <p className="text-[11px] text-indigo-600 font-medium">Interrogation de la base pédagogique…</p>
+                  </div>
+                </div>
+              )}
+
+              {!ragLoading && !ragRecommendations && (
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Cliquez sur <strong>Générer</strong> pour obtenir des recommandations pédagogiques
+                  basées sur l'engagement actuel de la classe.
                 </p>
-              ) : (
-                <ul className="space-y-2 text-xs text-slate-700">
-                  {recommendations.slice(0, 3).map((rec, i) => (
-                    <li key={i} className="flex items-start gap-2 bg-white/80 p-2.5 rounded-xl border border-indigo-100">
-                      <span className="text-indigo-600 font-bold shrink-0 mt-0.5">•</span>
-                      <span>{typeof rec === "string" ? rec : rec.text || rec.title}</span>
-                    </li>
-                  ))}
-                </ul>
+              )}
+
+              {!ragLoading && ragRecommendations && (
+                <div className="flex-1 overflow-y-auto space-y-2">
+                  <div className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap bg-white/80 p-3 rounded-xl border border-indigo-100">
+                    {ragRecommendations}
+                  </div>
+                  <button
+                    onClick={generateRagReco}
+                    className="mt-2 text-[10px] font-bold text-indigo-500 hover:text-indigo-700 flex items-center gap-1"
+                  >
+                    <RefreshCcw size={10} /> Actualiser
+                  </button>
+                </div>
               )}
             </div>
           </div>

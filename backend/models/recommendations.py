@@ -12,7 +12,7 @@ Colonnes :
 
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, Text, DateTime, ForeignKey, JSON
+from sqlalchemy import Column, String, Text, DateTime, ForeignKey, JSON
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 
@@ -35,7 +35,8 @@ class Recommendation(Base):
     )
 
     generated_at  = Column(DateTime, default=datetime.utcnow, nullable=False)
-    content       = Column(Text, nullable=False)          # Texte de la recommandation
+    type          = Column(String(50), default="recommendation", nullable=False, index=True) # 'recommendation', 'summary', 'quiz'
+    content       = Column(Text, nullable=False)          # Texte de la recommandation / résumé / quiz JSON
     source_chunks = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)          # Chunks RAG source (JSON)
 
     # Relations ORM

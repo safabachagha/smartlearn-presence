@@ -61,7 +61,10 @@ def end_session(
 ):
     """
     [ENSEIGNANT] Arrête une séance (passage du statut 'active' à 'ended').
-    L'horodatage de fin est enregistré automatiquement.
+    L'horodatage de fin est enregistré automatiquement et le Dual RAG est déclenché :
+    1. RAG sur le support de cours (Résumé + Quiz QCM)
+    2. RAG général (Recommandations pédagogiques de fin de séance)
+    Les résultats sont sauvegardés en BDD PostgreSQL.
     """
     db_session = crud.end_session(db=db, session_id=session_id, teacher_id=current_teacher.id)
     if not db_session:
@@ -69,6 +72,51 @@ def end_session(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Séance introuvable ou vous n'êtes pas l'enseignant responsable."
         )
+
+    # Déclenchement automatique du Dual RAG
+    try:
+        from backend.rag.routes import _get_generation_service, _save_rag_artifact
+        from backend.engagement.crud import get_session_engagement_stats, get_session_alerts
+        
+        generation = _get_generation_service()
+        sid_str = str(session_id)
+
+        # 1. RAG Cours (Résumé + Quiz)
+        summary = generation.generate_summary(session_id=sid_str)
+        if summary:
+            _save_rag_artifact(db, sid_str, "summary", summary)
+
+        quiz = generation.generate_quiz(session_id=sid_str, num_questions=5)
+        if quiz:
+            import json
+            _save_rag_artifact(db, sid_str, "quiz", json.dumps(quiz, ensure_ascii=False))
+
+        # 2. RAG Général (Recommandations pédagogiques)
+        stats = get_session_engagement_stats(db=db, session_id=session_id)
+        alerts = get_session_alerts(db=db, session_id=session_id)
+        drop_periods = [
+            f"{a.get('period_start', '')}-{a.get('period_end', '')}"
+            for a in alerts if a.get('period_start')
+        ]
+        
+        eng_data = {
+            "presence": float(stats.get("presence_rate", 0.0)),
+            "score": float(stats.get("global_engagement_score", 0.0)),
+            "drop_periods": drop_periods
+        }
+
+        recs = generation.generate_recommendations(session_id=sid_str, engagement_data=eng_data)
+        if recs and recs.get("recommendations"):
+            _save_rag_artifact(
+                db, sid_str, "recommendation",
+                recs["recommendations"],
+                source_chunks={"sources_used": recs.get("sources_used", [])}
+            )
+
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning(f"[EndSession/RAG] Erreur lors du déclenchement automatique RAG : {exc}")
+
     return db_session
 
 
