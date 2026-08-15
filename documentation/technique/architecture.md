@@ -3,146 +3,169 @@
 ## État de l'art
 
 Ce projet s'inspire de travaux existants dans le domaine de l'e-learning intelligent :
-* **Insight-Ed** : Utilise MTCNN et EmotionLLM pour l'analyse de sentiment.
-* **Parrot** : Intègre une reconnaissance faciale avec **anonymisation via DeepPrivacy2** et un pipeline RAG basé sur les supports de cours.
-* **ACE** : Utilise YOLO et InsightFace pour la vérification d'identité.
+
+- **Insight-Ed** : Utilise MTCNN et EmotionLLM pour l'analyse de sentiment.
+- **Parrot** : Intègre une reconnaissance faciale avec anonymisation via DeepPrivacy2 et un pipeline RAG basé sur les supports de cours.
+- **ACE** : Utilise YOLO et InsightFace pour la vérification d'identité.
+
+---
 
 ## Vue d'ensemble
 
-SmartLearn-Presence RAG est une application **client-serveur en architecture 3-tiers** :
+SmartLearn-Presence est une application **client-serveur en architecture 3-tiers** :
 
 | Couche | Technologie | Rôle |
 |---|---|---|
-| Présentation | React + Vite | Interface web interactive (Espaces Étudiant et Enseignant) |
-| Métier | FastAPI (4 services) | Auth · Vision · Engagement · RAG |
-| Accès aux données | PostgreSQL + ChromaDB | Données relationnelles + stockage vectoriel |
+| Présentation | React 18 + Vite | SPA — espaces Enseignant, Étudiant et Admin |
+| Métier | FastAPI (backend :8000) + AI Engine (microservice :8001) | Auth · Vision · Engagement · RAG · Classes · Admin |
+| Accès aux données | PostgreSQL 14+ + ChromaDB | Données relationnelles + stockage vectoriel |
 
-![Architecture n-tiers avec sécurité](./assets/architecture.png)
+---
 
-## Les 4 services métier
+## Décomposition des services backend
 
-Le backend FastAPI est découpé par capacité métier (et non en MVC), chaque service étant responsable d'un domaine complet :
+Le backend FastAPI est découpé par domaine métier. Chaque service est responsable d'un périmètre fonctionnel complet :
 
-| Service | Responsabilité | Bibliothèque clé |
+| Service | Responsabilité | Bibliothèques clés |
 |---|---|---|
-| **Auth** | Authentification, gestion des comptes, consentement RGPD | JWT |
-| **Vision** | Détection et reconnaissance faciale | InsightFace / YOLOv8n-face |
-| **Engagement** | Analyse de l'attention (regard L2CS, émotions HSEmotion) | L2CS-Net + HSEmotion + OneEuroFilter |
-| **RAG** | Génération des recommandations pédagogiques | LlamaIndex / Gemini |
+| **Auth** | Authentification JWT, gestion des comptes, consentement RGPD, reset MDP | `python-jose`, `bcrypt` |
+| **Vision** | Orchestration de la reconnaissance faciale (délègue au microservice AI Engine) | `httpx` |
+| **Engagement** | Réception des frames, persistance et alertes EWMA | `sqlalchemy`, `numpy` |
+| **RAG** | Ingestion, retrieval, génération d'artefacts pédagogiques | `chromadb`, `sentence-transformers`, `requests` |
+| **Sessions** | Cycle de vie des séances, publication des artefacts | `sqlalchemy` |
+| **Classes / Cours** | Hiérarchie pédagogique Classes → Cours → Séances | `sqlalchemy` |
+| **Student** | Endpoints dédiés à l'espace étudiant | `sqlalchemy` |
+| **Admin** | KPIs globaux, import CSV, gestion des comptes | `sqlalchemy` |
+| **Quiz** | Soumission et résultats du quiz QCM | `sqlalchemy` |
+
+### Microservice AI Engine (port 8001)
+
+Le microservice AI Engine est **indépendant du backend principal**. Il regroupe tout le traitement IA lourd :
+
+- Détection faciale : **YOLOv8n-face** (Ultralytics)
+- Extraction d'embedding : **ArcFace buffalo_l** (InsightFace ResNet-100, 512 dims)
+- Estimation du regard : **L2CS-Net** (ResNet-50, GazeCapture)
+- Reconnaissance d'émotions : **HSEmotion ONNX** (EfficientNet)
+- Lissage temporel : **One Euro Filter** (Casiez et al. 2012)
+
+Il ne communique jamais directement avec la base de données. C'est toujours le backend principal qui orchestre et persiste.
+
+---
 
 ## Choix technologiques
 
-Voici les justifications des technologies retenues pour les différentes couches de l'application :
-
-| Composant | Technologie Choisie | Principales Alternatives | Justification du Choix |
+| Composant | Technologie retenue | Alternatives | Justification |
 |---|---|---|---|
-| **Backend API** | **FastAPI** | Flask, Django REST | FastAPI est natif asynchrone (meilleures performances), génère la documentation Swagger automatiquement et utilise Pydantic pour une validation stricte des données. |
-| **Interface (Frontend)** | **React + Vite** | Streamlit, Vue.js, Django Templates | React + Vite offre une SPA ultra-rapide, modulaire, avec composants riches et réactifs pour la webcam et le suivi en temps réel. |
-| **Base Vectorielle** | **ChromaDB** | FAISS, Pinecone, PGVector | ChromaDB est optimisée pour s'intégrer nativement avec LlamaIndex et LangChain. Contrairement à Pinecone, elle peut être hébergée localement sans coût (open source). |
-| **SGBD Relationnel** | **PostgreSQL** | MySQL, SQLite | PostgreSQL est le standard de l'industrie pour les applications de production, robuste pour les liaisons complexes et supporte nativement le type UUID et les contraintes relationnelles fortes. |
-| **Reconnaissance** | **InsightFace** | dlib, OpenCV EigenFaces | InsightFace (ArcFace) offre la meilleure précision sur des visages partiellement masqués ou inclinés par rapport aux algorithmes traditionnels. |
+| **Backend API** | FastAPI | Flask, Django REST | Natif asynchrone, génération Swagger automatique, validation Pydantic stricte |
+| **Frontend** | React 18 + Vite | Streamlit, Vue.js | SPA modulaire, réactif pour webcam et temps réel, composants riches |
+| **Base vectorielle** | ChromaDB | FAISS, Pinecone, PGVector | Open source, hébergement local, intégration native sentence-transformers |
+| **SGBD relationnel** | PostgreSQL 14+ | MySQL, SQLite | UUID natif, contraintes relationnelles fortes, standard production |
+| **Reconnaissance faciale** | InsightFace ArcFace buffalo_l | dlib, OpenCV EigenFaces | 99,77 % LFW benchmark, robuste aux visages partiellement masqués |
+| **Détection faciale** | YOLOv8n-face | MTCNN, RetinaFace | Nano — vitesse CPU optimale, landmarks 5 points pour alignement précis |
+| **Estimation du regard** | L2CS-Net ResNet-50 | OpenFace, iTracker | Entraîné sur GazeCapture (2,4M images), prédiction yaw/pitch en degrés |
+| **Émotions** | HSEmotion ONNX | DeepFace, FER+ | 1er prix ABAW-10, modèle VAD avec valence directe |
+| **LLM génération** | Google Gemini 2.5 Flash Lite | Llama 3.1, GPT-4 | API cloud rapide, température 0.3, 4096 tokens sortie |
+
+---
 
 ## Besoins non fonctionnels
 
 ### Performance
 
-Pour garantir une expérience fluide à l'enseignant et aux étudiants, les objectifs suivants de performance ont été fixés :
-* **Latence reconnaissance faciale** : < 2s (pour que l'étudiant ne patiente pas lors de la validation d'identité).
-* **Nombre de requêtes simultanées** : Jusqu'à 50 étudiants se connectant en début de séance de manière concurrente.
-* **Temps de réponse RAG** : < 5s pour générer une recommandation pédagogique contextuelle.
-* **Méthode de test** : Validation par des benchmarks avec un jeu de données simulé prévu lors de la Semaine 9.
+| Métrique | Objectif | Résultat mesuré |
+|---|---|---|
+| Latence reconnaissance faciale totale | < 2 000 ms | 800–1 500 ms sur CPU |
+| Latence détection YOLO | < 500 ms | 100–300 ms |
+| Latence extraction ArcFace | < 800 ms | 200–500 ms |
+| Requêtes simultanées | 50 étudiants en début de séance | — |
+| Temps de réponse RAG | < 5 s | Dépend de l'API Gemini |
 
 ### Sécurité & RGPD
 
 | Aspect | Mesure |
 |---|---|
-| Consentement | Capturé explicitement au login (`consent_given`) |
-| Transit | HTTPS / TLS 1.3 |
-| Modules | Authentification JWT + anonymisation |
-| Stockage au repos | Chiffrement AES-256 (embeddings faciaux) |
+| Consentement explicite | `consent_given = false` par défaut, toggle RGPD obligatoire |
+| Chiffrement au repos | AES-256-GCM sur les embeddings faciaux (colonne BYTEA) |
+| Transit | HTTPS / TLS — configuration production |
+| Authentification | JWT HS256, durée 30 minutes |
+| Droit à l'oubli | `DELETE /vision/face` supprime l'embedding et révoque le consentement |
+| LLM externe | Aucune donnée personnelle transmise à l'API Gemini |
 
-## Communication entre couches
+---
 
-- Frontend ↔ Backend : `HTTP / REST (JSON)`
-- Backend ↔ PostgreSQL : utilisateurs, séances
-- Backend ↔ ChromaDB : vecteurs RAG
-
-## Diagramme de déploiement
+## Déploiement
 
 Répartition physique sur 3 nœuds :
 
-![Diagramme de déploiement](./assets/diagramme_deploiement.png)
-
-| Nœud | Composants | Port / Protocole |
+| Nœud | Composants | Port |
 |---|---|---|
-| Poste client | Navigateur web, caméra (webcam) | — |
-| Serveur d'application | Streamlit, FastAPI, ChromaDB | HTTPS/WebSocket (443) côté client, HTTP interne (8000) Streamlit → FastAPI |
-| Serveur de données | PostgreSQL | TCP (5432) |
+| Poste client | Navigateur React, webcam | — |
+| Serveur d'application | FastAPI (:8000) + AI Engine (:8001) + ChromaDB (local) | 8000, 8001 |
+| Serveur de données | PostgreSQL | 5432 |
+
+---
 
 ## Pipeline de traitement IA
 
-Du flux vidéo à la recommandation générée, le traitement se scinde en deux branches parallèles après détection des visages :
+Du flux webcam à la recommandation générée, le traitement se scinde en deux branches parallèles :
 
-![Pipeline de traitement IA](./assets/pipeline_ia.png)
-
-1. **Détection des visages** — MTCNN ou YOLO sur chaque frame de la caméra.
-2. **Branche reconnaissance (identité)** :
-   - Extraction d'embeddings faciaux (InsightFace)
-   - Comparaison par similarité cosinus (seuil de validation > 0.6)
-   - Enregistrement de la présence en base
-3. **Branche engagement (attention)** :
-   - Analyse de l'expression faciale et de la direction du regard (EmotionLLM)
-   - Calcul du score d'attention (seuil critique : 50)
-4. **Fin de séance** : les deux flux (présence + engagement) convergent et sont agrégés.
-5. **Pipeline RAG** :
-   - Interrogation de ChromaDB (recherche top-k, k=3 à 5)
-   - Envoi du contexte récupéré + de la requête au LLM (Gemini ou Llama 3.1)
-   - Publication de la recommandation générée sur le tableau de bord
-
-## Gestion des Erreurs Critiques
-
-Une application en production doit être résiliente. Le système prévoit une gestion de secours (mode dégradé) pour les cas critiques.
-
-### Scénario : Panne du service Vision
-**Si le service Vision (InsightFace) plante pendant une séance** ou si la caméra de l'étudiant dysfonctionne :
-1. L'application intercepte l'erreur technique (ex: timeout de l'API de vision).
-2. Le système bascule automatiquement en **mode dégradé (pointage manuel)**.
-3. L'étudiant reçoit un message l'invitant à s'adresser à l'enseignant.
-4. L'enseignant reçoit une notification sur son tableau de bord : *"Service de reconnaissance momentanément indisponible"*.
-5. L'enseignant a la possibilité, via son interface Streamlit, de pointer la présence de l'étudiant manuellement d'un simple clic pour ne pas bloquer le déroulement du cours.
-
-## Modèle de données (diagramme de classes)
-
-![Diagramme de classes](./assets/diagramme_classes.png)
-
-Voir le détail des tables et des relations dans [`base_de_donnees.md`](./base_de_donnees.md).
-
-## Scénarios d'interaction (diagrammes de séquence)
-
-### Reconnaissance faciale
-De la capture caméra à l'enregistrement de présence :
-
-![Séquence — reconnaissance faciale](./assets/sequence_reconnaissance_faciale.png)
-
-1. L'étudiant se positionne face à la caméra.
-2. La caméra transmet la frame vidéo au module de détection (MTCNN/YOLO).
-3. Le module de détection transmet chaque visage détecté au service de reconnaissance (InsightFace).
-4. Extraction de l'embedding facial, comparaison par similarité cosinus avec la base de données.
-5. Si score > 0.6 → enregistrement de la présence + confirmation affichée à l'étudiant.
-
-### Pipeline RAG
-De la fin de séance à la recommandation affichée :
-
-![Séquence — pipeline RAG](./assets/sequence_pipeline_rag.png)
-
-1. Le service Séance transmet les données d'engagement agrégées au service RAG.
-2. Le service RAG identifie les patterns d'engagement, interroge ChromaDB (top-k).
-3. ChromaDB retourne les chunks pertinents.
-4. Le contexte + la requête sont envoyés au LLM (Gemini/Llama 3.1), qui génère la recommandation.
-5. La recommandation est publiée sur le tableau de bord de l'enseignant.
+```
+Frame webcam
+     │
+     ▼
+AI Engine :8001
+     │
+     ├── Branche Reconnaissance (présence)
+     │       YOLOv8n-face → Crop/Align → ArcFace 512 dims
+     │       → Comparaison cosinus (seuil 0.50)
+     │       → Enregistrement présence (table attendances)
+     │
+     └── Branche Engagement (attention)
+             YOLOv8n-face → L2CS-Net (yaw, pitch) → HSEmotion (valence)
+             → One Euro Filter (lissage) → Formule CDC
+             → Score [0–100] → Alertes EWMA (seuil 60%)
+                                          ↓
+                            Fin de séance → Dual RAG
+                            ├── RAG Cours  → Résumé + Quiz (Gemini)
+                            └── RAG KB     → Recommandations pédagogiques
+```
 
 ---
-🚧 **TODO** — à compléter au fur et à mesure du développement :
-- [ ] Diagramme de cas d'utilisation (référence : Chapitre 2, Analyse des besoins)
-- [ ] Choix définitif du LLM de génération (Gemini API vs Llama 3.1) une fois testé
-- [ ] Schéma de configuration réseau final (environnement de déploiement — local vs cloud)
+
+## Gestion du mode dégradé
+
+Si le microservice AI Engine est indisponible pendant une séance :
+
+1. Le frontend interroge `GET /vision/status` toutes les 6 secondes.
+2. Détection de `vision_service_available = false` → alerte rouge tableau de bord enseignant.
+3. L'enseignant valide manuellement la présence via `POST /sessions/{id}/manual-attend` (email de l'étudiant).
+4. La présence est enregistrée avec `recognition_score = null` (mode dégradé tracé).
+5. Quand le service revient, une notification verte s'affiche automatiquement.
+
+Le cours n'est jamais bloqué par une défaillance technique.
+
+---
+
+## Communication entre couches
+
+- Frontend ↔ Backend principal : HTTP REST/JSON (`http://localhost:8000/api/v1`)
+- Backend principal ↔ AI Engine : HTTP REST (`http://localhost:8001`)
+- Backend principal ↔ PostgreSQL : SQLAlchemy (port 5432)
+- Backend principal ↔ ChromaDB : Client Python local (`./data/chroma_db`)
+
+---
+
+## Documentation des modules
+
+| Module | Fichier |
+|---|---|
+| Authentification & Utilisateurs | [`auth_utilisateurs.md`](./auth_utilisateurs.md) |
+| Reconnaissance faciale | [`reconnaissance_faciale.md`](./reconnaissance_faciale.md) |
+| Analyse d'engagement | [`analyse_engagement.md`](./analyse_engagement.md) |
+| Ingestion base de connaissances | [`rag_ingestion_knowledge_base.md`](./rag_ingestion_knowledge_base.md) |
+| Pipeline RAG (retrieval + génération) | [`rag_pipeline.md`](./rag_pipeline.md) |
+| Frontend (interfaces utilisateur) | [`frontend.md`](./frontend.md) |
+| Base de données | [`base_de_donnees.md`](./base_de_donnees.md) |
+| API REST complète | [`api.md`](./api.md) |
+| Installation & configuration | [`installation.md`](./installation.md) |
+| Glossaire | [`glossaire.md`](./glossaire.md) |

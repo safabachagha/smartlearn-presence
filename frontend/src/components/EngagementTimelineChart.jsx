@@ -54,36 +54,21 @@ function ClassTooltip({ active, payload }) {
 }
 
 // ─── Composant principal ───────────────────────────────────────────────────────
-export default function EngagementTimelineChart({ data = [], height = 290 }) {
+export default function EngagementTimelineChart({ data = [], height = 290, isSessionActive = false }) {
   const [hoveredIdx, setHoveredIdx] = useState(null);
 
-  // Normalisation des données : accepte { minute, score } ou { minute, avg_score } ou { t, score }
+  // Normalisation des données réelles uniquement — pas de données simulées
   const rawData = React.useMemo(() => {
-    if (data && data.length > 0) {
-      return data.map((d, i) => ({
+    if (!data || data.length === 0) return [];
+    return data
+      .filter(d => d.score !== null && d.score !== undefined)
+      .map((d, i) => ({
         minute: d.minute ?? d.t ?? i,
         score: d.score ?? d.avg_score ?? null,
         label: d.label ?? (d.minute != null ? `${d.minute} min` : `T+${i}`),
         is_critical: (d.score ?? d.avg_score ?? 100) < 60,
         has_alert: d.has_alert ?? false,
       }));
-    }
-    // Démo animée si aucune donnée réelle : simule une séance de 30 minutes classe
-    return Array.from({ length: 31 }, (_, m) => {
-      let score;
-      if (m < 5)        score = 72 + Math.sin(m * 0.8) * 6;
-      else if (m < 10)  score = 78 + Math.cos(m * 0.5) * 5;
-      else if (m < 16)  score = 50 + Math.sin(m * 1.2) * 8; // zone critique
-      else if (m < 20)  score = 65 + Math.cos(m * 0.7) * 7;
-      else              score = 74 + Math.sin(m * 0.4) * 9;
-      return {
-        minute: m,
-        score: Math.min(100, Math.max(0, Math.round(score * 10) / 10)),
-        label: `${m} min`,
-        is_critical: score < 60,
-        has_alert: m === 13,
-      };
-    });
   }, [data]);
 
   // Zones grisées (baisse prolongée sous 60%)
@@ -104,9 +89,9 @@ export default function EngagementTimelineChart({ data = [], height = 290 }) {
     return zones;
   }, [rawData]);
 
-  const isLive = data && data.length > 0;
+  const hasData = rawData.length > 0;
   const lastScore = rawData[rawData.length - 1]?.score ?? null;
-  const avgScore = rawData.length
+  const avgScore = hasData
     ? Math.round(rawData.reduce((s, d) => s + (d.score ?? 0), 0) / rawData.length)
     : null;
   const color = lastScore === null ? "#94a3b8"
@@ -114,6 +99,19 @@ export default function EngagementTimelineChart({ data = [], height = 290 }) {
     : lastScore >= 70 ? "#84cc16"
     : lastScore >= 60 ? "#f59e0b"
     : "#ef4444";
+
+  // État vide
+  if (!hasData) {
+    return (
+      <div className="relative w-full bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="flex flex-col items-center justify-center py-16 text-slate-400">
+          <TrendingUp size={32} className="mb-3 opacity-30" />
+          <p className="text-sm font-semibold">Aucune donnée d'engagement enregistrée</p>
+          <p className="text-xs mt-1">{isSessionActive ? "Les données apparaîtront dès que les étudiants enverront des frames webcam." : "La séance est terminée — aucune frame d'engagement capturée."}</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative w-full bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
@@ -136,10 +134,15 @@ export default function EngagementTimelineChart({ data = [], height = 290 }) {
 
         {/* Indicateur live + score instantané */}
         <div className="flex items-center gap-3 shrink-0">
-          {isLive && (
+          {isSessionActive && (
             <span className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse inline-block" />
               En direct
+            </span>
+          )}
+          {!isSessionActive && hasData && (
+            <span className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-full">
+              ✓ Séance terminée
             </span>
           )}
           {lastScore !== null && (
@@ -284,7 +287,7 @@ export default function EngagementTimelineChart({ data = [], height = 290 }) {
             : "🔴 Décrochage détecté — Intervention recommandée"}
         </span>
         <span className="text-[10px] text-slate-400 font-semibold">
-          {rawData.length} mesure(s) · {isLive ? "Mise à jour auto." : "Aperçu"}
+          {rawData.length} mesure(s) · {isSessionActive ? "Mise à jour auto." : "Données de la séance"}
         </span>
       </div>
     </div>

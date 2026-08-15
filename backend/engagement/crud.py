@@ -194,6 +194,7 @@ def get_session_engagement_stats(db: Session, session_id: UUID) -> Dict[str, Any
             "sample_count":            0,
             "active_alerts_count":     0,
             "status":                  "Aucune donnée",
+            "student_scores":          [],
         }
 
     total = len(records)
@@ -204,6 +205,20 @@ def get_session_engagement_stats(db: Session, session_id: UUID) -> Dict[str, Any
         EngagementAlert.resolved_at.is_(None)
     ).count()
 
+    # Scores par étudiant pour le classement frontend
+    student_map: Dict[str, list] = {}
+    for r in records:
+        sid = str(r.student_id)
+        student_map.setdefault(sid, []).append(r.engagement_score)
+
+    student_scores = []
+    for sid, scores in student_map.items():
+        user_obj = db.query(User).filter(User.id == sid).first()
+        name = user_obj.full_name if user_obj else f"Étudiant {sid[:4]}"
+        avg = round(sum(scores) / len(scores), 1)
+        student_scores.append({"student_id": sid, "name": name, "score": avg})
+    student_scores.sort(key=lambda x: x["score"], reverse=True)
+
     return {
         "global_engagement_score": round(avg_score, 1),
         "presence_rate":           presence_rate,
@@ -212,6 +227,7 @@ def get_session_engagement_stats(db: Session, session_id: UUID) -> Dict[str, Any
         "sample_count":            total,
         "active_alerts_count":     active_alerts,
         "status": "Bon" if avg_score >= CRITICAL_THRESHOLD else "Attention critique",
+        "student_scores":          student_scores,
     }
 
 

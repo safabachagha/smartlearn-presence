@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 from uuid import UUID
 from datetime import datetime
+from typing import Optional
 from backend.models.session import Session as SessionModel
 from backend.sessions.schemas import SessionCreate
 
@@ -8,11 +9,13 @@ def create_session(db: Session, teacher_id: UUID, session_in: SessionCreate) -> 
     """
     Crée une nouvelle séance de cours avec le statut initial 'pending'.
     Seul un enseignant peut créer une séance.
+    La séance est liée à un cours (course_id) dans la hiérarchie Classe > Cours > Séance.
     """
     db_session = SessionModel(
         teacher_id=teacher_id,
         title=session_in.title,
-        status="pending"
+        status="pending",
+        course_id=session_in.course_id if session_in.course_id else None
     )
     db.add(db_session)
     db.commit()
@@ -80,3 +83,28 @@ def get_active_sessions(db: Session) -> list[SessionModel]:
     return db.query(SessionModel).filter(
         SessionModel.status == "active"
     ).all()
+
+def update_session_pdf(
+    db: Session,
+    session_id: UUID,
+    pdf_filename: str,
+    pdf_stored_path: str,
+    pdf_chunks_count: int,
+    chroma_session_tag: Optional[str] = None
+) -> SessionModel | None:
+    """
+    Met à jour les métadonnées PDF d'une séance après upload et ingestion RAG.
+    """
+    db_session = db.query(SessionModel).filter(SessionModel.id == session_id).first()
+    if not db_session:
+        return None
+
+    db_session.pdf_filename = pdf_filename
+    db_session.pdf_stored_path = pdf_stored_path
+    db_session.pdf_chunks_count = pdf_chunks_count
+    db_session.pdf_uploaded_at = datetime.utcnow()
+    if chroma_session_tag:
+        db_session.chroma_session_tag = chroma_session_tag
+    db.commit()
+    db.refresh(db_session)
+    return db_session

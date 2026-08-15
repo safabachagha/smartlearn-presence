@@ -168,7 +168,7 @@ def health_check():
         version="1.0.0",
         yolo_model_path=os.getenv("YOLO_MODEL_PATH", "./data/models/yolov8n-face.pt"),
         arcface_model="buffalo_l — ArcFace ResNet-100, 512 dims",
-        face_match_threshold=float(os.getenv("FACE_MATCH_THRESHOLD", "0.60")),
+        face_match_threshold=float(os.getenv("FACE_MATCH_THRESHOLD", "0.50")),
         latency_target_ms=200.0,
     )
 
@@ -213,7 +213,7 @@ def compare_two_embeddings(request: CompareRequest):
 
     emb1 = np.array(request.embedding1, dtype=np.float32)
     emb2 = np.array(request.embedding2, dtype=np.float32)
-    threshold = request.threshold or float(os.getenv("FACE_MATCH_THRESHOLD", "0.60"))
+    threshold = request.threshold or float(os.getenv("FACE_MATCH_THRESHOLD", "0.50"))
     score, is_match = compare_embeddings(emb1, emb2, threshold=threshold)
 
     interpretation = "Correspondance très fiable" if score >= 0.70 else "Autre"

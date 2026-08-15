@@ -1,79 +1,101 @@
-# Prise en main — Guide etudiant
+# Prise en main — SmartLearn-Presence
 
-Ce guide s'adresse aux **etudiants** utilisant SmartLearn-Presence. Il ne necessite aucune connaissance technique.
-
----
-
-## 1. Se connecter
-
-1. Ouvrir l'application dans un navigateur web.
-2. Saisir son email et son mot de passe.
-3. Cliquer sur **"Se connecter"**.
+Ce guide s'adresse à toute personne qui lance l'application pour la première fois, qu'il s'agisse d'un administrateur, d'un enseignant ou d'un étudiant.
 
 ---
 
-## 2. Accorder le consentement RGPD
+## Lancer l'application (3 terminaux)
 
-Avant toute utilisation, l'etudiant doit accorder son consentement a la reconnaissance faciale.
+SmartLearn-Presence nécessite trois services qui doivent tous être démarrés avant d'ouvrir le navigateur.
 
-1. Aller dans l'onglet **"Rejoindre un cours"**.
-2. Lire attentivement les informations sur le traitement des donnees biometriques.
-3. Cliquer sur **"J'accepte"**.
+### Terminal 1 — Microservice IA (Vision & Engagement)
 
-> Vous pouvez retirer votre consentement a tout moment et supprimer vos donnees biometriques via le bouton "Supprimer mes donnees" (Droit a l'oubli RGPD, Article 17).
+```bash
+.\venv\Scripts\Activate
+pip install -r requirements.txt
+python scripts/download_models.py    # une seule fois — télécharge les modèles IA
+python -m uvicorn ai_engine.api:app --host 0.0.0.0 --port 8001 --reload
+```
 
----
+Quand vous voyez `Modèles prêts — Service opérationnel`, le microservice est prêt.
 
-## 3. Enregistrer son visage (Enrolement biometrique)
+### Terminal 2 — Backend principal
 
-Avant de pouvoir valider votre presence, vous devez enregistrer votre empreinte faciale une seule fois.
+```bash
+.\venv\Scripts\Activate
+python -m uvicorn backend.app:app --host 0.0.0.0 --port 8000 --reload
+```
 
-1. Dans l'onglet **"Rejoindre un cours"**, section **"Enregistrer mon visage"**.
-2. Autoriser la camera du navigateur si demande.
-3. Placer votre visage dans le cadre, bien eclaire et face a la camera.
-4. Cliquer sur **"Capturer"** puis confirmer la photo.
-5. Un message de confirmation apparait : *"Empreinte faciale enregistree avec succes."*
+Quand vous voyez `Application startup complete`, le backend est prêt.
 
-> Votre empreinte est chiffree (AES-256) avant d'etre stockee — elle ne peut pas etre lue par qui que ce soit.
+### Terminal 3 — Interface web (Frontend)
 
----
+```bash
+cd frontend
+npm run dev
+```
 
-## 4. Valider sa presence
-
-Quand un enseignant lance un cours, un **point rouge clignotant** apparait sur le lien "Rejoindre un cours" dans le menu lateral.
-
-1. Cliquer sur **"Rejoindre un cours"** dans le menu.
-2. Selectionner la seance active dans la liste.
-3. Placer votre visage dans le cadre de la camera.
-4. Cliquer sur **"Capturer"**.
-5. Verifier la photo, puis cliquer sur **"Valider ma presence"**.
-
-Le systeme analyse votre visage et affiche le resultat :
-- En cas de succes : *"Presence validee ! (Score: 82.4% | Latence: 1.15s)"*
-- En cas d'echec : message d'erreur avec le score obtenu
-
-> Une fois votre presence validee, la camera se ferme automatiquement et il n'est plus possible de re-valider pour la meme seance.
+L'application est accessible sur **http://localhost:5173**
 
 ---
 
-## 5. Gerer son profil
+## Première connexion
 
-Dans l'onglet **"Profil"**, vous pouvez :
+Ouvrir **http://localhost:5173** dans un navigateur web (Chrome ou Firefox recommandés).
 
-- Modifier votre nom complet et votre email
-- Ajouter ou changer votre photo de profil
-- Changer votre mot de passe
+Un compte administrateur par défaut est créé automatiquement au premier démarrage :
 
-> Votre photo de profil est independante de votre empreinte biometrique. Les modifier l'une ne modifie pas l'autre.
+| Champ | Valeur |
+|---|---|
+| Email | `admin@esprit.tn` |
+| Mot de passe | `admin123` |
+
+> Changez ce mot de passe immédiatement après la première connexion via **Profil → Changer le mot de passe**.
 
 ---
 
-## 6. Supprimer ses donnees biometriques
+## Redirection automatique par rôle
 
-Vous pouvez a tout moment exercer votre droit a l'oubli (RGPD Art. 17) :
+Après connexion, chaque rôle est redirigé vers son espace dédié :
 
-1. Aller dans **"Rejoindre un cours"** > section **"Mes donnees biometriques"**.
-2. Cliquer sur le bouton rouge **"Supprimer mes donnees"**.
-3. Confirmer la suppression.
+| Rôle | Page d'accueil |
+|---|---|
+| `admin` | Tableau de bord d'administration (`/admin`) |
+| `teacher` | Tableau de bord enseignant (`/tableau-de-bord`) |
+| `student` | Espace étudiant (`/espace-etudiant`) |
 
-Vos donnees sont supprimees definitivement et le consentement est revoque. Vous devrez reenregistrer votre visage si vous souhaitez utiliser la reconnaissance faciale a nouveau.
+---
+
+## Créer les premiers comptes
+
+L'administrateur doit créer les comptes enseignants et importer les étudiants avant que la plateforme puisse être utilisée en cours.
+
+Ordre recommandé pour démarrer :
+
+1. Se connecter en tant qu'**admin**.
+2. Aller dans **Administration → Structure des Classes** et créer les classes.
+3. Aller dans **Administration → Gestion des Cours** et créer les cours.
+4. Aller dans **Administration → Gestion des Comptes** et créer les comptes enseignants.
+5. Dans la structure des classes, utiliser **Importer CSV** pour ajouter les étudiants d'une promotion.
+
+Pour le détail de chaque étape, consulter le [Guide Administrateur](./guide_admin.md).
+
+---
+
+## Réinitialiser son mot de passe
+
+Sur la page de connexion, cliquer sur **"Mot de passe oublié ?"**, saisir votre adresse email et suivre les instructions reçues par email.
+
+Si le service email n'est pas configuré dans l'environnement, le lien de réinitialisation s'affiche directement dans la console du Terminal 2.
+
+---
+
+## Navigation générale
+
+L'interface est organisée autour d'une barre latérale (sidebar) à gauche et d'une barre supérieure (topbar) en haut.
+
+La sidebar peut être **réduite** en cliquant sur la flèche à son bord droit — elle n'affiche alors que les icônes, libérant de l'espace sur l'écran.
+
+Le bouton en haut à droite de la topbar permet de basculer entre le **mode clair** et le **mode sombre**.
+
+Un raccourci clavier **Ctrl + K** ouvre la palette de commandes pour naviguer rapidement entre les pages.

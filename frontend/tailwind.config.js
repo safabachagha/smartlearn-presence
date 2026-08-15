@@ -49,11 +49,16 @@ export default {
           "0%": { opacity: "0", transform: "translateY(6px)" },
           "100%": { opacity: "1", transform: "translateY(0)" },
         },
+        fadeInUp: {
+          "0%": { opacity: "0", transform: "translateY(12px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
       },
       animation: {
         scanline: "scanline 1.6s ease-in-out infinite",
         pulseRing: "pulseRing 1.8s cubic-bezier(0.2,0.6,0.4,1) infinite",
         rise: "rise 0.25s ease-out",
+        fadeInUp: "fadeInUp 0.3s ease-out both",
       },
     },
   },

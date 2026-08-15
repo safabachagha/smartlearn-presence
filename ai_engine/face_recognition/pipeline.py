@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 # ─── Configuration ────────────────────────────────────────────────────────────
 
 LATENCY_TARGET_MS = 2000.0
-FACE_MATCH_THRESHOLD = float(os.getenv("FACE_MATCH_THRESHOLD", "0.60"))
+FACE_MATCH_THRESHOLD = float(os.getenv("FACE_MATCH_THRESHOLD", "0.50"))
 
 
 # ─── Data Class ───────────────────────────────────────────────────────────────
@@ -206,4 +206,5 @@ def compare_embeddings(
         threshold = FACE_MATCH_THRESHOLD
 
     score = float(np.dot(embedding1, embedding2))
-    return score, score >= threshold
+    rounded_score = round(score, 2)
+    return score, rounded_score >= threshold

@@ -372,7 +372,7 @@ class TestKnowledgeBaseLoading:
         """Vérifie que le fichier JSON de la KB est bien formaté avec les champs attendus."""
         kb_path = os.path.join(
             os.path.dirname(__file__),
-            "..", "data", "knowledge_base", "knowledge_base_50_entries.json"
+            "..", "..", "data", "knowledge_base", "knowledge_base_50_entries.json"
         )
         assert os.path.exists(kb_path), f"Fichier KB introuvable : {kb_path}"
 
@@ -394,7 +394,7 @@ class TestKnowledgeBaseLoading:
         """Vérifie que la KB contient au moins 10 entrées utilisables."""
         kb_path = os.path.join(
             os.path.dirname(__file__),
-            "..", "data", "knowledge_base", "knowledge_base_50_entries.json"
+            "..", "..", "data", "knowledge_base", "knowledge_base_50_entries.json"
         )
         with open(kb_path, "r", encoding="utf-8") as f:
             entries = json.load(f)

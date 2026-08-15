@@ -1,0 +1,459 @@
+import { useEffect, useState, useCallback } from "react";
+import { useParams, Link } from "react-router-dom";
+import {
+  FileText, HelpCircle, Activity, CheckCircle2, AlertCircle,
+  Eye, Smile, ArrowLeft, Loader2, BookOpen, Clock,
+  ChevronDown, ChevronUp, TrendingUp, RefreshCcw,
+} from "lucide-react";
+import {
+  ResponsiveContainer, AreaChart, Area,
+  XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine,
+} from "recharts";
+import Layout from "../components/Layout";
+import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
+import { api } from "../lib/api";
+
+// ─── Utilitaires ──────────────────────────────────────────────────────────────
+const scoreColor = (s) =>
+  s >= 80 ? "#22c55e" : s >= 70 ? "#4ade80" : s >= 60 ? "#f59e0b" : s >= 40 ? "#f97316" : "#ef4444";
+const scoreLabel = (s) =>
+  s >= 80 ? "Excellent" : s >= 70 ? "Bon" : s >= 60 ? "Moyen" : s >= 40 ? "Faible" : "Critique";
+
+// ─── Nettoyer les phrases LLM ─────────────────────────────────────────────────
+function cleanLLMText(text) {
+  if (!text) return text;
+  const introPatterns = [
+    /^(absolument\s*!?\s*voici\s+[^\n]+\n+)/i,
+    /^(bien\s+s[uû]r\s*!?\s*voici\s+[^\n]+\n+)/i,
+    /^(voici\s+un\s+r[ée]sum[ée]\s+[^\n]+\n+)/i,
+    /^(ce\s+r[ée]sum[ée]\s+couvre\s+[^\n]+\n+)/i,
+  ];
+  const conclusionPatterns = [
+    /(\n+ce\s+r[ée]sum[ée]\s+couvre[^\n]+)$/i,
+    /(\n+j['']esp[eè]re\s+que[^\n]+)$/i,
+  ];
+  let cleaned = text.trim();
+  for (const p of introPatterns) cleaned = cleaned.replace(p, "");
+  for (const p of conclusionPatterns) cleaned = cleaned.replace(p, "");
+  cleaned = cleaned.replace(/^\n+/, "");
+  return cleaned.trim();
+}
+
+// ─── Résumé formaté (même design que TeacherDashboard) ───────────────────────
+function FormattedContent({ text }) {
+  if (!text) return null;
+  const lines = text.split("\n");
+  const elements = [];
+  let key = 0;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) { elements.push(<div key={key++} className="h-2" />); continue; }
+    const h2match = line.match(/^\*{1,2}(.+?)\*{1,2}:?\s*$/);
+    const isBullet = line.startsWith("* ") || line.startsWith("- ");
+    const isNumbered = /^\d+\./.test(line);
+    if (h2match && !isBullet) {
+      elements.push(
+        <p key={key++} className="text-[13px] font-extrabold text-primary mt-4 mb-1 flex items-center gap-1.5">
+          <span className="w-1 h-4 bg-primary/40 rounded-full inline-block" />
+          {h2match[1]}
+        </p>
+      );
+    } else if (isBullet) {
+      const content = line.replace(/^\*\s+|\-\s+/, "");
+      const parts = content.split(/\*\*(.+?)\*\*/g);
+      elements.push(
+        <div key={key++} className="flex items-start gap-2 text-[12px] text-slate-700 leading-relaxed">
+          <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-primary/40 shrink-0" />
+          <span>{parts.map((p, i) => i % 2 === 1 ? <strong key={i} className="text-slate-900 font-bold">{p}</strong> : p)}</span>
+        </div>
+      );
+    } else if (isNumbered) {
+      const num = line.match(/^(\d+)\./)?.[1];
+      const content = line.replace(/^\d+\.\s*/, "");
+      const parts = content.split(/\*\*(.+?)\*\*/g);
+      elements.push(
+        <div key={key++} className="flex items-start gap-2 text-[12px] text-slate-700 leading-relaxed mt-1">
+          <span className="mt-0.5 w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-extrabold flex items-center justify-center shrink-0">{num}</span>
+          <span>{parts.map((p, i) => i % 2 === 1 ? <strong key={i} className="text-slate-900 font-bold">{p}</strong> : p)}</span>
+        </div>
+      );
+    } else {
+      const parts = line.split(/\*\*(.+?)\*\*/g);
+      elements.push(
+        <p key={key++} className="text-[12px] text-slate-700 leading-relaxed">
+          {parts.map((p, i) => i % 2 === 1 ? <strong key={i} className="text-slate-900 font-bold">{p}</strong> : p)}
+        </p>
+      );
+    }
+  }
+  return <div className="space-y-0.5">{elements}</div>;
+}
+
+// ─── Section collapsible — même design que TeacherDashboard ──────────────────
+function CollapsibleSection({ title, icon: Icon, iconColor = "text-indigo-600", children, defaultOpen = false, badge, badgeColor = "bg-indigo-100 text-indigo-700" }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+      <button onClick={() => setOpen(!open)}
+        className="w-full flex items-center justify-between px-5 py-4 hover:bg-slate-50 transition-colors">
+        <div className="flex items-center gap-2">
+          <Icon size={16} className={iconColor} />
+          <span className="text-sm font-extrabold text-slate-900">{title}</span>
+          {badge && <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${badgeColor}`}>{badge}</span>}
+        </div>
+        {open ? <ChevronUp size={16} className="text-slate-400" /> : <ChevronDown size={16} className="text-slate-400" />}
+      </button>
+      {open && <div className="px-5 pb-5 border-t border-slate-100">{children}</div>}
+    </div>
+  );
+}
+
+// ─── Composant principal ──────────────────────────────────────────────────────
+export default function StudentSessionView() {
+  const { sessionId } = useParams();
+  const { token } = useAuth();
+  const toast = useToast();
+
+  const [sessionDetail, setSessionDetail] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  // Quiz state
+  const [quizQuestions, setQuizQuestions] = useState([]);
+  const [selectedAnswers, setSelectedAnswers] = useState({});
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [quizScore, setQuizScore] = useState(null);
+  const [quizRank, setQuizRank] = useState(null);
+  const [submittingQuiz, setSubmittingQuiz] = useState(false);
+
+  const loadDetail = useCallback(async () => {
+    if (!sessionId) return;
+    setLoading(true);
+    try {
+      const data = await api.studentSessionDetail(sessionId, token);
+      setSessionDetail(data);
+      if (data?.quiz && data?.has_quiz) {
+        try {
+          const parsed = typeof data.quiz === "string" ? JSON.parse(data.quiz) : data.quiz;
+          setQuizQuestions(Array.isArray(parsed) ? parsed : (parsed.questions || []));
+        } catch { setQuizQuestions([]); }
+      }
+      // Vérifier si déjà soumis
+      if (data?.has_quiz) {
+        try {
+          const prev = await api.getMyQuizSubmission(sessionId, token);
+          if (prev?.submitted) {
+            setQuizSubmitted(true);
+            setQuizScore({ score: prev.score, total: prev.total, pct: prev.score_pct, submittedAt: prev.submitted_at });
+            setQuizRank({ rank: prev.rank, total: prev.total_students });
+          }
+        } catch { /* silencieux */ }
+      }
+    } catch (err) {
+      toast.error(err.message || "Erreur de chargement.");
+    } finally {
+      setLoading(false);
+    }
+  }, [sessionId, token, toast]);
+
+  useEffect(() => { loadDetail(); }, [loadDetail]);
+
+  const handleSelectAnswer = (qIdx, oIdx) => {
+    if (quizSubmitted) return;
+    setSelectedAnswers(prev => ({ ...prev, [qIdx]: oIdx }));
+  };
+
+  const handleSubmitQuiz = async () => {
+    if (!quizQuestions.length || submittingQuiz) return;
+    setSubmittingQuiz(true);
+    try {
+      // Convertir les clés en string pour l'API
+      const answersForApi = {};
+      Object.entries(selectedAnswers).forEach(([k, v]) => { answersForApi[String(k)] = v; });
+      const res = await api.submitQuiz(sessionId, answersForApi, token);
+      setQuizScore({ score: res.score, total: res.total, pct: res.score_pct, submittedAt: res.submitted_at });
+      setQuizRank({ rank: res.rank, total: null });
+      setQuizSubmitted(true);
+      toast.success(res.message || `Quiz soumis ! ${res.score}/${res.total}`);
+    } catch (err) {
+      toast.error(err.message || "Erreur lors de la soumission.");
+    } finally {
+      setSubmittingQuiz(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <Layout title="Séance" breadcrumb="Espace étudiant">
+        <div className="py-20 flex flex-col items-center gap-3">
+          <Loader2 size={32} className="animate-spin text-primary" />
+          <p className="text-xs text-slate-500">Chargement…</p>
+        </div>
+      </Layout>
+    );
+  }
+
+  if (!sessionDetail) {
+    return (
+      <Layout title="Séance introuvable" breadcrumb="Espace étudiant">
+        <div className="bg-white p-10 rounded-2xl border text-center space-y-4">
+          <AlertCircle size={36} className="text-amber-500 mx-auto" />
+          <p className="text-xs text-slate-600">Séance introuvable ou accès non autorisé.</p>
+          <Link to="/espace-etudiant" className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold">
+            <ArrowLeft size={14} /> Retour
+          </Link>
+        </div>
+      </Layout>
+    );
+  }
+
+  const { my_engagement, has_summary, has_quiz, pdf_filename } = sessionDetail;
+
+  return (
+    <Layout title={sessionDetail.title} breadcrumb={`Mes Cours > ${sessionDetail.course_title || "Séance"}`}>
+      <div className="space-y-4 max-w-4xl">
+
+        {/* Header */}
+        <div className="relative overflow-hidden bg-gradient-to-r from-primary via-red-700 to-primary-dark text-white p-5 rounded-2xl shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {/* Motif décoratif ESPRIT */}
+          <div className="pointer-events-none absolute -top-8 -right-8 w-40 h-40 rounded-full bg-white/10" />
+          <div className="pointer-events-none absolute -bottom-10 -left-6 w-28 h-28 rounded-full bg-white/10" />
+          <div className="pointer-events-none absolute top-2 right-28 w-16 h-16 rounded-full bg-white/[0.07]" />
+
+          <div className="relative">
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
+              <span className="text-[10px] font-extrabold uppercase tracking-widest text-white/80">
+                {sessionDetail.course_title || "Cours"}
+              </span>
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                sessionDetail.status === "active" ? "bg-emerald-500/30 text-white animate-pulse"
+                : sessionDetail.status === "ended" ? "bg-white/20 text-white"
+                : "bg-amber-500/20 text-amber-200"
+              }`}>
+                {sessionDetail.status === "active" ? "● En direct"
+                 : sessionDetail.status === "ended" ? "✓ Terminée"
+                 : "⏳ En attente"}
+              </span>
+            </div>
+            <h2 className="text-base font-black">{sessionDetail.title}</h2>
+            {sessionDetail.started_at && (
+              <p className="text-xs text-white/80 mt-0.5 flex items-center gap-1.5">
+                <Clock size={12} />
+                {new Date(sessionDetail.started_at).toLocaleDateString("fr-FR")} à {new Date(sessionDetail.started_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+              </p>
+            )}
+          </div>
+          <Link to="/espace-etudiant"
+            className="relative inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all self-start sm:self-center">
+            <ArrowLeft size={14} /> Mes cours
+          </Link>
+          {/* Accent bar en bas */}
+          <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-white/40 via-white/20 to-white/40 rounded-b-2xl" />
+        </div>
+
+        {/* Support de cours publié */}
+        {pdf_filename && (
+          <div className="flex items-center gap-3 bg-indigo-50 border border-indigo-200 rounded-2xl px-5 py-3.5">
+            <FileText size={16} className="text-indigo-600 shrink-0" />
+            <div>
+              <p className="text-xs font-bold text-indigo-800">Support de cours disponible</p>
+              <p className="text-[11px] text-indigo-600">📎 {pdf_filename}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Résumé du cours — collapsible, affiché seulement si publié */}
+        {has_summary && sessionDetail.summary ? (
+          <CollapsibleSection title="Résumé du cours" icon={BookOpen}
+            iconColor="text-indigo-600" defaultOpen={false}
+            badge="Disponible" badgeColor="bg-indigo-100 text-indigo-700">
+            <div className="pt-4 p-4 bg-slate-50 rounded-xl border border-slate-200">
+              <FormattedContent text={cleanLLMText(sessionDetail.summary)} />
+            </div>
+          </CollapsibleSection>
+        ) : (
+          !has_summary && (
+            <div className="flex items-center gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-5 py-3.5">
+              <BookOpen size={16} className="text-amber-500 shrink-0" />
+              <p className="text-xs text-amber-700">Le résumé du cours n'a pas encore été publié par l'enseignant.</p>
+            </div>
+          )
+        )}
+
+        {/* Quiz — collapsible, affiché seulement si publié */}
+        {has_quiz && quizQuestions.length > 0 ? (
+          <CollapsibleSection title="Quiz" icon={HelpCircle}
+            iconColor="text-purple-600" defaultOpen={false}
+            badge={quizSubmitted ? `${quizScore?.score}/${quizScore?.total}` : `${quizQuestions.length} questions`}
+            badgeColor={quizSubmitted ? "bg-emerald-100 text-emerald-700" : "bg-indigo-100 text-indigo-700"}>
+            <div className="pt-4 space-y-4">
+              {/* Score */}
+              {quizSubmitted && quizScore && (
+                <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <CheckCircle2 size={22} className="text-indigo-600 shrink-0" />
+                    <div>
+                      <p className="text-xs font-black text-indigo-900">
+                        {quizScore.score} / {quizScore.total} ({quizScore.pct ?? Math.round((quizScore.score / quizScore.total) * 100)}%)
+                      </p>
+                      <p className="text-[11px] text-indigo-600 mt-0.5">
+                        {quizScore.score === quizScore.total ? "🎉 Parfait !" : quizScore.score >= quizScore.total / 2 ? "👍 Bien joué !" : "💪 Encore un effort !"}
+                        {quizRank?.rank && <span className="ml-2">· Rang #{quizRank.rank}</span>}
+                      </p>
+                      {quizScore.submittedAt && (
+                        <p className="text-[10px] text-indigo-400 mt-0.5">
+                          Déposé le {new Date(quizScore.submittedAt).toLocaleDateString("fr-FR")} à {new Date(quizScore.submittedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Questions */}
+              {quizQuestions.map((q, qIdx) => {
+                const userAns = selectedAnswers[qIdx];
+                const isCorrect = userAns === q.correct_index;
+                return (
+                  <div key={qIdx} className="p-4 bg-white rounded-xl border border-slate-200 space-y-2.5">
+                    <p className="text-xs font-bold text-slate-900">{qIdx + 1}. {q.question}</p>
+                    <div className="space-y-1.5">
+                      {(q.options || []).map((opt, oIdx) => {
+                        const isSelected = userAns === oIdx;
+                        let cls = "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100";
+                        if (quizSubmitted) {
+                          if (oIdx === q.correct_index) cls = "bg-emerald-50 border-emerald-300 text-emerald-900 font-bold";
+                          else if (isSelected && !isCorrect) cls = "bg-rose-50 border-rose-300 text-rose-800";
+                        } else if (isSelected) cls = "bg-indigo-50 border-indigo-300 text-indigo-900 font-bold";
+                        return (
+                          <button key={oIdx} onClick={() => handleSelectAnswer(qIdx, oIdx)} disabled={quizSubmitted}
+                            className={`w-full text-left p-2.5 rounded-lg border text-xs transition-all flex items-center justify-between ${cls}`}>
+                            <span>{opt}</span>
+                            {quizSubmitted && oIdx === q.correct_index && (
+                              <span className="text-[10px] font-bold text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded shrink-0">✓ Correcte</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {quizSubmitted && q.explanation && (
+                      <p className="text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic">
+                        💡 {q.explanation}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+
+              {!quizSubmitted && (
+                <div className="flex justify-end">
+                  <button onClick={handleSubmitQuiz}
+                    disabled={Object.keys(selectedAnswers).length < quizQuestions.length || submittingQuiz}
+                    className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all disabled:opacity-50 flex items-center gap-2">
+                    {submittingQuiz && <Loader2 size={13} className="animate-spin" />}
+                    Valider mes réponses ({Object.keys(selectedAnswers).length}/{quizQuestions.length})
+                  </button>
+                </div>
+              )}
+            </div>
+          </CollapsibleSection>
+        ) : (
+          !has_quiz && (
+            <div className="flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3.5">
+              <HelpCircle size={16} className="text-slate-400 shrink-0" />
+              <p className="text-xs text-slate-500">Le quiz n'a pas encore été publié par l'enseignant.</p>
+            </div>
+          )
+        )}
+
+        {/* Mon engagement — collapsible, données personnelles uniquement */}
+        <CollapsibleSection title="Mon engagement" icon={Activity}
+          iconColor="text-emerald-600" defaultOpen={false}>
+          <div className="pt-4">
+            {!my_engagement ? (
+              <p className="text-xs text-slate-400 py-4 text-center">
+                Aucune donnée d'engagement enregistrée pour vous durant cette séance.
+              </p>
+            ) : (
+              <div className="space-y-5">
+                {/* KPIs personnels depuis la BDD */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="rounded-xl border p-3 flex flex-col"
+                    style={{ borderColor: scoreColor(my_engagement.avg_score) + "40", backgroundColor: scoreColor(my_engagement.avg_score) + "08" }}>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 mb-1">Score moyen</span>
+                    <p className="text-xl font-black" style={{ color: scoreColor(my_engagement.avg_score) }}>
+                      {my_engagement.avg_score} / 100
+                    </p>
+                    <span className="text-[10px] font-bold mt-0.5" style={{ color: scoreColor(my_engagement.avg_score) }}>
+                      {scoreLabel(my_engagement.avg_score)}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-indigo-100 bg-indigo-50/30 p-3 flex flex-col">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 mb-1">Présence</span>
+                    <p className="text-xl font-black text-indigo-600">{my_engagement.presence_rate}%</p>
+                  </div>
+                  <div className="rounded-xl border border-sky-100 bg-sky-50/30 p-3 flex flex-col">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 mb-1 flex items-center gap-1"><Eye size={10} /> Regard</span>
+                    <p className="text-xl font-black text-sky-600">{my_engagement.avg_gaze}%</p>
+                  </div>
+                  <div className="rounded-xl border border-purple-100 bg-purple-50/30 p-3 flex flex-col">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 mb-1 flex items-center gap-1"><Smile size={10} /> Expression</span>
+                    <p className="text-xl font-black text-purple-600">{my_engagement.avg_expression}%</p>
+                  </div>
+                </div>
+
+                {/* Graphe personnel — données individuelles depuis BDD uniquement */}
+                {my_engagement.timeline && my_engagement.timeline.length > 0 && (
+                  <div>
+                    <p className="text-xs font-bold text-slate-600 mb-2 flex items-center gap-1.5">
+                      <TrendingUp size={13} className="text-indigo-500" /> Évolution de votre engagement durant la séance
+                    </p>
+                    <div className="bg-white rounded-xl border border-slate-200 p-3">
+                      <ResponsiveContainer width="100%" height={200}>
+                        <AreaChart data={my_engagement.timeline} margin={{ top: 5, right: 15, left: -15, bottom: 0 }}>
+                          <defs>
+                            <linearGradient id="personalGrad" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
+                              <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                          <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false}
+                            interval={Math.max(0, Math.floor(my_engagement.timeline.length / 6) - 1)} />
+                          <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]}
+                            tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
+                          <Tooltip
+                            content={({ active, payload }) => {
+                              if (!active || !payload?.length) return null;
+                              const v = payload[0].value;
+                              const color = v >= 80 ? "#22c55e" : v >= 70 ? "#4ade80" : v >= 60 ? "#f59e0b" : v >= 40 ? "#f97316" : "#ef4444";
+                              return (
+                                <div className="bg-slate-900/90 text-white rounded-xl px-3 py-2 text-xs shadow-xl">
+                                  <p className="font-bold" style={{ color }}>{v?.toFixed(1)} / 100</p>
+                                  <p className="text-slate-400 text-[10px]">{payload[0].payload.label}</p>
+                                </div>
+                              );
+                            }}
+                          />
+                          <ReferenceLine y={60} stroke="#f87171" strokeDasharray="5 3" strokeWidth={1.5}
+                            label={{ value: "Seuil 60%", fill: "#ef4444", fontSize: 9, position: "insideTopRight" }} />
+                          <Area type="monotone" dataKey="score" stroke="#6366f1" strokeWidth={2}
+                            fill="url(#personalGrad)" dot={false}
+                            activeDot={{ r: 4, fill: "#6366f1", stroke: "#fff", strokeWidth: 2 }} />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-1 text-center">
+                      {my_engagement.total_records} mesures enregistrées depuis la BDD
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </CollapsibleSection>
+
+      </div>
+    </Layout>
+  );
+}

@@ -3,11 +3,15 @@ import { useAuth } from "./context/AuthContext";
 import AuthPage from "./pages/AuthPage";
 import ProfilePage from "./pages/ProfilePage";
 import TeacherDashboard from "./pages/TeacherDashboard";
-import SessionsPage from "./pages/SessionsPage";
+import ClassesPage from "./pages/ClassesPage";
+import AdminDashboard from "./pages/AdminDashboard";
 import StudentSpace from "./pages/StudentSpace";
+import StudentSessionView from "./pages/StudentSessionView";
+import StudentCoursePage from "./pages/StudentCoursePage";
 import SettingsPage from "./pages/SettingsPage";
 import EngagementPage from "./pages/EngagementPage";
 import RecommendationsPage from "./pages/RecommendationsPage";
+import TeacherCoursePage from "./pages/TeacherCoursePage";
 import ChangePasswordPage from "./pages/ChangePasswordPage";
 
 function Splash() {
@@ -29,7 +33,15 @@ function RequireAuth({ children }) {
 
 function RequireRole({ role, children }) {
   const { user } = useAuth();
-  return user?.role === role ? children : <Navigate to="/profil" replace />;
+  const allowedRoles = Array.isArray(role) ? role : [role];
+  return allowedRoles.includes(user?.role) ? children : <Navigate to="/profil" replace />;
+}
+
+function RoleHomeRedirect() {
+  const { user } = useAuth();
+  if (user?.role === "admin") return <Navigate to="/admin" replace />;
+  if (user?.role === "teacher") return <Navigate to="/tableau-de-bord" replace />;
+  return <Navigate to="/espace-etudiant" replace />;
 }
 
 export default function App() {
@@ -41,12 +53,12 @@ export default function App() {
     <Routes>
       <Route
         path="/connexion"
-        element={isAuthenticated ? <Navigate to="/profil" replace /> : <AuthPage />}
+        element={isAuthenticated ? <RoleHomeRedirect /> : <AuthPage />}
       />
 
       <Route
         path="/reset-password"
-        element={isAuthenticated ? <Navigate to="/profil" replace /> : <AuthPage isReset />}
+        element={isAuthenticated ? <RoleHomeRedirect /> : <AuthPage isReset />}
       />
 
       <Route
@@ -71,7 +83,20 @@ export default function App() {
         path="/engagement"
         element={
           <RequireAuth>
-            <EngagementPage />
+            <RequireRole role={["teacher", "student"]}>
+              <EngagementPage />
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+
+      <Route
+        path="/admin"
+        element={
+          <RequireAuth>
+            <RequireRole role="admin">
+              <AdminDashboard />
+            </RequireRole>
           </RequireAuth>
         }
       />
@@ -88,14 +113,30 @@ export default function App() {
       />
 
       <Route
-        path="/seances"
+        path="/classes"
         element={
           <RequireAuth>
-            <RequireRole role="teacher">
-              <SessionsPage />
+            <RequireRole role={["teacher", "admin"]}>
+              <ClassesPage />
             </RequireRole>
           </RequireAuth>
         }
+      />
+
+      <Route
+        path="/enseignant/cours/:courseId"
+        element={
+          <RequireAuth>
+            <RequireRole role="teacher">
+              <TeacherCoursePage />
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+
+      <Route
+        path="/seances"
+        element={<Navigate to="/tableau-de-bord" replace />}
       />
 
       <Route
@@ -121,6 +162,28 @@ export default function App() {
       />
 
       <Route
+        path="/etudiant/cours/:courseId"
+        element={
+          <RequireAuth>
+            <RequireRole role="student">
+              <StudentCoursePage />
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+
+      <Route
+        path="/etudiant/seances/:sessionId"
+        element={
+          <RequireAuth>
+            <RequireRole role="student">
+              <StudentSessionView />
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+
+      <Route
         path="/recommandations"
         element={
           <RequireAuth>
@@ -131,7 +194,7 @@ export default function App() {
         }
       />
 
-      <Route path="*" element={<Navigate to={isAuthenticated ? "/profil" : "/connexion"} replace />} />
+      <Route path="*" element={isAuthenticated ? <RoleHomeRedirect /> : <Navigate to="/connexion" replace />} />
     </Routes>
   );
 }

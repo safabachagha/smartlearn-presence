@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from sqlalchemy.orm import Session
 from uuid import UUID
 from datetime import datetime
+from typing import Optional
 from pydantic import BaseModel
 from backend.config.database import get_db
 from backend.auth.dependencies import get_current_teacher, get_current_student, get_current_user
@@ -117,6 +118,37 @@ def end_session(
         import logging
         logging.getLogger(__name__).warning(f"[EndSession/RAG] Erreur lors du déclenchement automatique RAG : {exc}")
 
+    return db_session
+
+
+class PublishPayload(BaseModel):
+    pdf_published: Optional[bool] = None
+    summary_published: Optional[bool] = None
+    quiz_published: Optional[bool] = None
+
+@router.patch("/{session_id}/publish", response_model=schemas.SessionResponse)
+def publish_session_artifacts(
+    session_id: UUID,
+    payload: PublishPayload,
+    db: Session = Depends(get_db),
+    current_teacher: User = Depends(get_current_teacher)
+):
+    """
+    [ENSEIGNANT] Publie ou masque les artéfacts (cours, résumé, quiz) aux étudiants.
+    """
+    db_session = crud.get_session_by_id(db=db, session_id=session_id)
+    if not db_session:
+        raise HTTPException(status_code=404, detail="Séance introuvable.")
+    
+    if payload.pdf_published is not None:
+        db_session.pdf_published = payload.pdf_published
+    if payload.summary_published is not None:
+        db_session.summary_published = payload.summary_published
+    if payload.quiz_published is not None:
+        db_session.quiz_published = payload.quiz_published
+        
+    db.commit()
+    db.refresh(db_session)
     return db_session
 
 
@@ -283,7 +315,7 @@ async def join_session(
     3. Récupère l'empreinte faciale enregistrée de l'étudiant et la déchiffre (AES-256).
     4. Extrait l'empreinte faciale de l'image webcam (InsightFace).
     5. Compare les deux empreintes (similarité cosinus).
-    6. Si le score est >= 0.6, l'étudiant est enregistré comme présent.
+    6. Si le score est >= 0.50, l'étudiant est enregistré comme présent.
     """
     import time
     start_time = time.perf_counter()
@@ -343,10 +375,14 @@ async def join_session(
     # 6. Comparaison des visages (similarité cosinus)
     similarity_score, is_match = compare_embeddings(current_embedding, reference_embedding)
     
+    rounded_similarity = round(similarity_score, 2)
+    if rounded_similarity >= 0.50:
+        is_match = True
+
     if not is_match:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Reconnaissance faciale échouée. Le visage ne correspond pas (similarité: {similarity_score:.2f} < 0.6)."
+            detail=f"Reconnaissance faciale échouée. Le visage ne correspond pas (similarité: {rounded_similarity:.2f} < 0.50)."
         )
 
     # 7. Enregistrer la présence (éviter les doublons)

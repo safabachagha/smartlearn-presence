@@ -160,6 +160,24 @@ async def ingest_course(
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
 
+    # ── Persister pdf_filename dans la table sessions ──────────────────────
+    try:
+        from backend.config.database import SessionLocal
+        from backend.sessions.crud import update_session_pdf
+        db_local = SessionLocal()
+        try:
+            update_session_pdf(
+                db=db_local,
+                session_id=UUID(session_id),
+                pdf_filename=file.filename or "support_cours",
+                pdf_stored_path=tmp_path,
+                pdf_chunks_count=result.get("chunks_indexed", result.get("chunks_count", 0)),
+            )
+        finally:
+            db_local.close()
+    except Exception as e:
+        logger.warning(f"[Routes/RAG] Impossible de persister pdf_filename : {e}")
+
     return IngestionResponse(**result)
 
 

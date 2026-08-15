@@ -136,9 +136,16 @@ function LoginForm({ onForgot }) {
     }
     setLoading(true);
     try {
-      await login(email, password);
+      const me = await login(email, password);
       toast.success("Connexion réussie !");
-      navigate("/profil");
+      // Redirection selon le rôle
+      if (me?.role === "admin") {
+        navigate("/admin");
+      } else if (me?.role === "teacher") {
+        navigate("/tableau-de-bord");
+      } else {
+        navigate("/espace-etudiant");
+      }
     } catch (err) {
       toast.error(err instanceof ApiError ? `Erreur : ${err.message}` : "Échec de connexion.");
     } finally {

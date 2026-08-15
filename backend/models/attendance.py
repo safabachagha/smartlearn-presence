@@ -20,5 +20,5 @@ class Attendance(Base):
     snapshot_url = Column(String(255), nullable=True) # Photo capturée au moment de la validation
 
     # Relations ORM
-    session = relationship("Session", backref="attendances")
+    session = relationship("Session", back_populates="attendances")
     student = relationship("User", backref="attendances")

@@ -1,98 +1,223 @@
-# Guide enseignant — Tableau de bord SmartLearn-Presence
+# Guide Enseignant — SmartLearn-Presence
 
-## Vue d'ensemble du tableau de bord
-
-Le tableau de bord affiche, pour chaque seance, trois blocs d'information :
-
-1. **Presence** — qui est present, taux de presence, photo de verification.
-2. **Engagement** — score d'attention en temps reel et son evolution.
-3. **Recommandations** — suggestions pedagogiques generees automatiquement en fin de seance.
+Ce guide couvre toutes les fonctionnalités accessibles aux enseignants : gestion des séances, suivi des présences, analyse d'engagement, génération de contenu pédagogique et publication aux étudiants.
 
 ---
 
-## Gerer une seance
+## 1. Vue d'ensemble du tableau de bord
 
-### Creer et lancer une seance
+Le tableau de bord (`/tableau-de-bord`) est la page centrale de l'enseignant. Il affiche la séance active (ou la plus récente) avec quatre zones principales :
 
-1. Cliquer sur **"+ Nouvelle seance"** dans le tableau de bord.
-2. Saisir le titre du cours (ex. : "Cours de Machine Learning — Semaine 5").
-3. Cliquer sur **"Lancer le cours"** pour passer la seance en etat actif.
+- **Métriques en temps réel** — score d'engagement global, taux de présence, nombre d'étudiants présents, alertes actives.
+- **Liste des étudiants** — présents et absents, avec score individuel et photo de présence.
+- **Graphique d'engagement** — courbe minute par minute avec seuil d'alerte à 60%.
+- **Outils RAG** — gestion du support de cours, génération de résumé, quiz et recommandations.
 
-Des que la seance est active, un **point rouge clignotant** apparait chez tous les etudiants dans leur menu lateral "Rejoindre un cours".
-
-### Suivre les presences en temps reel
-
-Cliquer sur **"Etudiants connectes"** pour ouvrir la liste des presences. Cette liste se rafraichit automatiquement toutes les 6 secondes.
-
-Pour chaque etudiant present, l'interface affiche :
-- Sa photo prise au moment de la validation (preuve de presence)
-- Son nom complet
-- L'heure de validation
-
-> Un point rouge clignotant apparait sur le bouton "Etudiants connectes" a chaque nouvel arrivant.
-
-### Terminer une seance
-
-Cliquer sur **"Terminer le cours"** pour cloture la seance. Les etudiants ne peuvent plus valider leur presence apres la cloture.
+Toutes les données se rafraîchissent automatiquement toutes les **5 secondes** pendant une séance active.
 
 ---
 
-## Mode degrade — Service Vision indisponible
+## 2. Gérer les classes et cours
 
-Si le systeme de reconnaissance faciale (InsightFace) tombe en panne pendant une seance, le tableau de bord vous en informe immediatement et automatiquement.
+### Accéder à la gestion des classes
 
-### Ce que vous verrez
+Aller dans **Classes & Cours** depuis la sidebar ou la barre de navigation.
 
-1. Une **notification rouge** apparait en haut de l'ecran :
-   *"Service Vision indisponible ! Mode degrade active — utilisez le pointage manuel."*
+### Créer une classe
 
-2. Un **bandeau jaune** avec l'icone d'avertissement apparait dans la liste des presences.
+1. Cliquer sur **"Nouvelle Classe"**.
+2. Saisir le nom (ex : `4IA2`) et sélectionner le niveau.
+3. Confirmer.
 
-### Comment valider manuellement
+### Ajouter un cours à une classe
 
-Dans le bandeau jaune, un champ de saisie vous permet de pointer manuellement :
+1. Cliquer sur **"Gérer les cours & étudiants"** sur la carte de la classe.
+2. Dans le panneau de détails, cliquer sur **"Nouveau Cours"**.
+3. Saisir le titre du cours et confirmer.
 
-1. Saisir l'email de l'etudiant present physiquement (ex. : `ahmed@esprit.tn`).
-2. Cliquer sur **"Pointer"** ou appuyer sur **Entree**.
-3. Un message de confirmation vert s'affiche : *"Presence de Ahmed Ben Ali validee manuellement."*
-4. L'etudiant apparait instantanement dans la liste des presences.
+### Attribuer des étudiants à une classe
 
-> Le cours n'est jamais bloque — vous pouvez continuer a enseigner normalement.
-
-### Retour a la normale
-
-Quand le service Vision redemmarre, une notification verte apparait :
-*"Service Vision de nouveau operationnel — reconnaissance faciale restauree !"*
+1. Dans le panneau de détails de la classe, cliquer sur **"Ajouter Étudiant"**.
+2. Sélectionner l'étudiant dans la liste déroulante.
+3. Cliquer sur **"Attribuer"**.
 
 ---
 
-## Comprendre le score d'engagement
+## 3. Navigation par cours — Sidebar
 
-Le score global sur 100 combine trois indicateurs pondérés selon les exigences scientifiques du projet :
+La sidebar affiche une arborescence **Mes Classes → Classe → Cours**. Cliquer sur une classe la déplie et affiche ses cours.
 
-| Indicateur | Modèle & Pondération | Description |
+**Cliquer sur un cours** ouvre la page dédiée du cours (`/enseignant/cours/:courseId`) avec toutes ses séances sous forme de cartes.
+
+**Le bouton `+`** à droite d'un cours ouvre directement le tableau de bord avec le formulaire de création de séance pré-rempli pour ce cours.
+
+---
+
+## 4. Créer et gérer une séance
+
+### Créer une séance
+
+Depuis le tableau de bord, cliquer sur **"+ Nouvelle séance"** (ou sur le bouton `+` d'un cours dans la sidebar).
+
+1. Saisir le titre de la séance (ex : `Machine Learning — Semaine 5`).
+2. Sélectionner le cours associé.
+3. Cliquer sur **"Créer"**.
+
+La séance est créée avec le statut **En attente** — les étudiants ne peuvent pas encore la rejoindre.
+
+### Lancer une séance
+
+Cliquer sur **"Démarrer la séance"**. Le statut passe à **En direct** et un point rouge clignotant apparaît chez tous les étudiants de la classe.
+
+### Terminer une séance
+
+Cliquer sur **"Terminer la séance"**. Une confirmation est demandée.
+
+À la fermeture, le système génère automatiquement (si un support de cours a été uploadé) :
+- Le résumé du cours
+- Le quiz QCM (5 questions par défaut)
+- Les recommandations pédagogiques
+
+Ces artefacts sont sauvegardés mais restent **invisibles pour les étudiants** jusqu'à publication explicite.
+
+---
+
+## 5. Suivre les présences
+
+### Liste des étudiants
+
+Pendant une séance active, la liste affiche tous les étudiants de la classe avec leur statut :
+
+| Indicateur | Signification |
+|---|---|
+| ✓ Vert | Présence validée par reconnaissance faciale |
+| ✗ Gris | Absent ou pas encore validé |
+| Photo miniature | Photo prise au moment de la validation (preuve légale) |
+| Score | Score de similarité faciale obtenu |
+
+Cliquer sur la photo ou le nom d'un étudiant ouvre un **modal de détail** avec son score d'engagement personnel et ses alertes.
+
+### Mode dégradé — pointage manuel
+
+Si le microservice IA est indisponible, un **bandeau d'alerte rouge** apparaît automatiquement.
+
+Pour valider manuellement :
+1. Saisir l'email de l'étudiant dans le champ prévu.
+2. Cliquer sur **"Pointer"** ou appuyer sur Entrée.
+3. La présence est enregistrée avec la mention "mode dégradé".
+
+Le cours n'est jamais interrompu par une panne technique.
+
+---
+
+## 6. Analyser l'engagement
+
+### Score d'engagement global
+
+Le score de la classe (0–100) est affiché en permanence dans les KPI cards. Il combine trois indicateurs :
+
+| Indicateur | Poids | Ce qu'il mesure |
 |---|---|---|
-| **Présence du visage** | YOLOv8n-face (**40 %**) | Détection de la présence effective de l'étudiant face à sa caméra |
-| **Direction du regard** | L2CS-Net ResNet-50 (**30 %**) | Estimation angulaire et fonction gaussienne 2D ($\sigma=20^\circ$) de la fovéa |
-| **Expression & Valence** | HSEmotion ONNX (**30 %**) | Valence émotionnelle et modèle circumplex de Russell (1980) |
-| **Score global** | **Moyenne pondérée ($\times 100$)** | **≥ 75 = Très élevé · ≥ 50 = Élevé · ≥ 25 = Faible · < 25 = Très faible** |
+| Présence du visage (YOLO) | 40 % | L'étudiant est-il face à sa caméra ? |
+| Direction du regard (L2CS-Net) | 30 % | Regarde-t-il vers l'écran ? |
+| Expression faciale (HSEmotion) | 30 % | Son expression est-elle positive ou neutre ? |
 
-## Comprendre les alertes de décrochage (EWMA)
+### Niveaux d'engagement
 
-Les alertes sont individualisées par étudiant et calculées sur une fenêtre glissante de 5 minutes avec décroissance exponentielle (demi-vie 30s) et régression linéaire :
+| Score | Niveau | Couleur |
+|---|---|---|
+| ≥ 75 | Très élevé | Vert |
+| 50 – 74 | Élevé | Vert clair |
+| 25 – 49 | Faible | Orange |
+| < 25 | Très faible | Rouge |
 
-- 🟡 **Alerte WARNING** : Déclenchée si la moyenne mobile pondérée (EWMA) de l'étudiant descend sous **60 %** pendant 5 minutes.
-- 🔴 **Alerte CRITICAL** : Déclenchée si la moyenne descend sous **60 %** ET présente une forte tendance de chute (pente $< -0.3$).
-- **Résolution automatique** : L'alerte se résout automatiquement dès que l'attention de l'étudiant remonte durablement au-dessus du seuil.
+### Graphique timeline
 
-## Lire une recommandation pedagogique
+Le graphique affiche l'évolution du score minute par minute depuis le début de la séance. Une ligne rouge horizontale marque le **seuil d'alerte à 60%**.
 
-A la fin de chaque seance, le systeme genere une recommandation textuelle basee sur les moments de decrochage detectes et le contenu pedagogique pertinent.
+### Alertes de décrochage
+
+Les alertes sont calculées individuellement par étudiant sur une fenêtre glissante de 5 minutes :
+
+- **Alerte WARNING** 🟡 — score moyen inférieur à 60% pendant 5 minutes.
+- **Alerte CRITICAL** 🔴 — score inférieur à 60% avec une chute rapide détectée.
+
+Les alertes se résolvent automatiquement dès que l'attention remonte au-dessus du seuil.
 
 ---
 
-## Agrandir la photo d'un etudiant
+## 7. Uploader un support de cours
 
-Dans la liste des presences, cliquer sur la **photo miniature** d'un etudiant pour l'afficher en plein ecran. Cliquer sur la croix ou en dehors de la photo pour fermer.
+Pour permettre la génération de résumé et quiz, il faut d'abord indexer le support de cours.
 
-> La photo affichee est toujours celle prise au moment de la validation, independamment de tout changement ulterieur du profil de l'etudiant.
+1. Dans le tableau de bord, trouver la section **"Support de cours"**.
+2. Cliquer sur **"Uploader un fichier"** ou faire glisser le fichier.
+3. Formats acceptés : PDF, PPTX, DOCX, TXT — taille maximale 50 Mo.
+4. Un message confirme le nombre de segments indexés : *"cours.pdf indexé ! (47 segments)"*
+
+---
+
+## 8. Générer les artefacts pédagogiques (RAG)
+
+Les artefacts peuvent être générés manuellement à tout moment pendant ou après la séance, ou automatiquement à la fermeture.
+
+### Résumé du cours
+
+Cliquer sur **"Générer le résumé"**. Le résumé est structuré en trois parties :
+- Vue d'ensemble et objectifs
+- Notions fondamentales et définitions clés
+- Synthèse et points essentiels à retenir
+
+### Quiz QCM
+
+Cliquer sur **"Générer le quiz"**. Le quiz contient 10 questions à choix multiples (4 options, 1 bonne réponse) avec une explication pour chaque réponse.
+
+### Recommandations pédagogiques
+
+Cliquer sur **"Générer les recommandations"**. Le système analyse les données d'engagement de la séance (présence, score moyen, périodes de baisse) et propose 3 recommandations actionnables adaptées au contexte.
+
+> Les recommandations sont réservées à l'enseignant et ne sont jamais visibles par les étudiants.
+
+---
+
+## 9. Publier les artefacts aux étudiants
+
+Par défaut, aucun artefact n'est visible par les étudiants. L'enseignant contrôle la publication de chaque artefact indépendamment.
+
+Dans le tableau de bord de la séance terminée :
+
+| Artefact | Bouton | Ce que l'étudiant voit |
+|---|---|---|
+| Support de cours | **Publier le cours** | Nom du fichier avec lien de téléchargement |
+| Résumé | **Publier le résumé** | Résumé formaté dans la page de la séance |
+| Quiz | **Publier le quiz** | Interface QCM interactive avec score et corrections |
+
+Cliquer à nouveau sur le bouton dépublie l'artefact (toggle).
+
+---
+
+## 10. Consulter les résultats du quiz
+
+Dans le tableau de bord, la section **"Résultats du Quiz"** affiche :
+- La liste des étudiants ayant soumis leurs réponses
+- Leur score (ex : `7/10`) et pourcentage
+- L'horodatage de soumission
+- Un classement avec médailles 🥇🥈🥉
+- La moyenne de la classe en bas du tableau
+
+Cette section se met à jour automatiquement toutes les 30 secondes.
+
+---
+
+## 11. Profil et paramètres
+
+### Modifier son profil
+
+Aller dans **Profil** (icône utilisateur dans la topbar ou la sidebar).
+- Modifier nom complet et email
+- Changer la photo de profil
+- Changer le mot de passe
+
+### Paramètres de configuration
+
+Aller dans **Configuration** (`/configuration`) pour ajuster les seuils et paramètres de l'application (selon les droits accordés).

@@ -1,11 +1,23 @@
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import Sidebar, { TEACHER_LINKS, STUDENT_LINKS } from "./Sidebar";
+import { Activity, User, ScanFace, GraduationCap } from "lucide-react";
+import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import CommandPalette from "./CommandPalette";
 import PageTransition from "./PageTransition";
 import { useAuth } from "../context/AuthContext";
+
+const TEACHER_LINKS = [
+  { to: "/profil", label: "Profil", icon: User },
+  { to: "/tableau-de-bord", label: "Tableau de bord", icon: Activity },
+  { to: "/classes", label: "Classes & Cours", icon: GraduationCap },
+];
+
+const STUDENT_LINKS = [
+  { to: "/profil", label: "Profil", icon: User },
+  { to: "/espace-etudiant", label: "Présence & RGPD", icon: ScanFace },
+];
 
 function HorizontalNav({ links }) {
   return (

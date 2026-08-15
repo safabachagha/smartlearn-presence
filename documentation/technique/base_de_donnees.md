@@ -1,161 +1,226 @@
 # Base de données
 
 Deux systèmes de stockage complémentaires :
-- **PostgreSQL 14+** pour les données relationnelles (utilisateurs, séances, présences, alertes, recommandations). PostgreSQL est le SGBD retenu pour l'ensemble du projet (développement et production).
-- **ChromaDB** pour le stockage vectoriel du pipeline RAG (voir [`architecture.md`](./architecture.md)).
 
-![Diagramme de classes](./assets/diagramme_classes.png)
+- **PostgreSQL 14+** pour toutes les données relationnelles (utilisateurs, séances, présences, alertes, recommandations, quiz).
+- **ChromaDB** pour le stockage vectoriel du pipeline RAG — deux collections : `session_contents` (chunks des supports de cours) et `knowledge_base` (50 stratégies pédagogiques).
+
+---
 
 ## Tables PostgreSQL
 
-### `USERS`
-Centralise étudiants et enseignants via l'attribut `role` (authentification et consentement identiques pour les deux profils).
+### `users`
 
-| Champ | Type | Description | Données de test |
-|---|---|---|---|
-| `id` | uuid | Identifiant unique | 5 |
-| `role` | string | `student` ou `teacher` | 5 |
-| `full_name` | string | Nom complet | 5 |
-| `email` | string | Adresse email | 5 |
-| `consent_given` | boolean | Consentement RGPD à la reconnaissance faciale | 5 |
-| `created_at` | timestamp | Date de création du compte | 5 |
+Centralise étudiants, enseignants et administrateurs via l'attribut `role`.
 
-**Méthodes** : `Inscrire()`, `Connecter()`, `ModifierProfil()`, `DonnerConsentement()`
+| Colonne | Type | Nullable | Description |
+|---|---|:---:|---|
+| `id` | UUID | Non | Clé primaire — `gen_random_uuid()` |
+| `email` | VARCHAR(255) | Non | Adresse email unique, indexée |
+| `hashed_password` | VARCHAR(255) | Non | Mot de passe haché avec bcrypt |
+| `full_name` | VARCHAR(255) | Non | Nom complet |
+| `role` | VARCHAR(20) | Non | `admin`, `teacher` ou `student` |
+| `is_active` | BOOLEAN | Non | Compte actif — `true` par défaut |
+| `consent_given` | BOOLEAN | Non | Consentement RGPD à la reconnaissance faciale — `false` par défaut |
+| `consent_granted_at` | TIMESTAMP | Oui | Horodatage d'acceptation du consentement |
+| `consent_revoked_at` | TIMESTAMP | Oui | Horodatage de révocation du consentement |
+| `reset_token` | VARCHAR(255) | Oui | Jeton temporaire de réinitialisation du mot de passe |
+| `photo_url` | VARCHAR(255) | Oui | Chemin vers la photo de profil `/data/avatars/{id}.jpg` |
+| `class_id` | UUID (FK → classes) | Oui | Classe d'appartenance — étudiants uniquement, `SET NULL` à la suppression |
+| `created_at` | TIMESTAMP | Non | Date de création — `now()` |
 
-### `FACE_EMBEDDINGS`
-Isolée de `USERS` avec une cardinalité **0..1** : un utilisateur peut exister sans avoir consenti à la reconnaissance faciale. Cette isolation permet d'appliquer un chiffrement et une politique de suppression spécifiques à cette seule table.
+---
 
-| Champ | Type | Description | Données de test |
-|---|---|---|---|
-| `id` | uuid | Identifiant unique | 1 |
-| `user_id` | uuid | Référence vers `USERS` | 1 |
-| `embedding_encrypted` | bytea | Embedding facial chiffré (AES-256) | 1 |
-| `created_at` | timestamp | Date d'enregistrement | 1 |
+### `face_embeddings`
 
-**Méthodes** : `GenererEmbedding()`, `ComparerEmbedding()`, `SupprimerEmbedding()`
+Isolée de `users` avec une cardinalité 1 → 0..1. Un utilisateur peut exister sans avoir enregistré son visage. Cette isolation permet d'appliquer un chiffrement et une politique de suppression spécifiques.
 
-### `SESSIONS`
-Une séance de cours, enseignée par un `teacher_id`.
+| Colonne | Type | Nullable | Description |
+|---|---|:---:|---|
+| `id` | UUID | Non | Clé primaire |
+| `user_id` | UUID (FK → users) | Non | Référence unique vers l'étudiant — `CASCADE`, `UNIQUE` |
+| `embedding_encrypted` | BYTEA | Oui | Embedding AES-256-GCM — format `[12B nonce] + [ciphertext]` |
+| `created_at` | TIMESTAMP | Non | Date d'enrôlement |
 
-| Champ | Type | Description | Données de test |
-|---|---|---|---|
-| `id` | uuid | Identifiant unique | 2 |
-| `teacher_id` | uuid | Référence vers `USERS` (role=teacher) | 2 |
-| `title` | string | Titre de la séance | 2 |
-| `started_at` | timestamp | Début de séance | 2 |
-| `ended_at` | timestamp | Fin de séance | 2 |
-| `status` | string | Statut (en cours / terminée) | 2 |
+---
 
-**Méthodes** : `DemarrerSeance()`, `TerminerSeance()`, `ConsulterStatut()`
+### `classes`
 
-### `ATTENDANCES`
-Une détection de présence pour un étudiant sur une séance donnée (0..* par séance et par étudiant).
+Classe d'étudiants rattachée à un enseignant responsable.
 
-| Champ | Type | Description | Données de test |
-|---|---|---|---|
-| `id` | uuid | Identifiant unique | 2 |
-| `session_id` | uuid | Référence vers `SESSIONS` | 2 |
-| `student_id` | uuid | Référence vers `USERS` | 2 |
-| `detected_at` | timestamp | Horodatage de détection | 2 |
-| `presence_rate` | float | Taux de présence | 2 |
-| `recognition_score` | float | Score de similarité (reconnaissance faciale) | 2 |
+| Colonne | Type | Nullable | Description |
+|---|---|:---:|---|
+| `id` | UUID | Non | Clé primaire |
+| `name` | VARCHAR(255) | Non | Nom de la classe (ex: `4IA2`, `GL3-B`) |
+| `level` | VARCHAR(100) | Oui | Niveau académique (ex: `4ème année`) |
+| `teacher_id` | UUID (FK → users) | Oui | Enseignant responsable — `SET NULL` à la suppression |
+| `created_at` | TIMESTAMP | Non | Date de création |
 
-**Méthodes** : `EnregistrerPresence()`, `ConsulterTauxPresence()`
+---
 
-### `ENGAGEMENT_RECORDS`
-Suivi temporel du score d'engagement d'un étudiant pendant une séance.
+### `courses`
 
-| Champ | Type | Description |
+Cours rattaché à une classe et à un enseignant.
+
+| Colonne | Type | Nullable | Description |
+|---|---|:---:|---|
+| `id` | UUID | Non | Clé primaire |
+| `class_id` | UUID (FK → classes) | Oui | Classe associée — `SET NULL` à la suppression |
+| `teacher_id` | UUID (FK → users) | Oui | Enseignant responsable |
+| `title` | VARCHAR(255) | Non | Titre du cours |
+| `description` | TEXT | Oui | Description optionnelle |
+| `created_at` | TIMESTAMP | Non | Date de création |
+
+---
+
+### `sessions`
+
+Une séance de cours créée et gérée par un enseignant dans le cadre d'un cours.
+
+| Colonne | Type | Nullable | Description |
+|---|---|:---:|---|
+| `id` | UUID | Non | Clé primaire |
+| `teacher_id` | UUID (FK → users) | Non | Enseignant responsable |
+| `course_id` | UUID (FK → courses) | Oui | Cours auquel appartient la séance — `SET NULL` |
+| `title` | VARCHAR(255) | Non | Titre de la séance |
+| `status` | VARCHAR(20) | Non | `pending`, `active` ou `ended` |
+| `started_at` | TIMESTAMP | Oui | Horodatage de démarrage |
+| `ended_at` | TIMESTAMP | Oui | Horodatage de fin |
+| `created_at` | TIMESTAMP | Non | Date de création |
+| `chroma_session_tag` | VARCHAR(255) | Oui | Identifiant ChromaDB pour filtrer les chunks — `UNIQUE` |
+| `pdf_filename` | VARCHAR(255) | Oui | Nom du fichier support de cours uploadé |
+| `pdf_stored_path` | VARCHAR(500) | Oui | Chemin de stockage du fichier |
+| `pdf_uploaded_at` | TIMESTAMP | Oui | Date d'upload |
+| `pdf_chunks_count` | INTEGER | Non | Nombre de chunks indexés dans ChromaDB — défaut `0` |
+| `pdf_published` | BOOLEAN | Non | Support de cours visible par les étudiants — défaut `false` |
+| `summary_published` | BOOLEAN | Non | Résumé visible par les étudiants — défaut `false` |
+| `quiz_published` | BOOLEAN | Non | Quiz visible par les étudiants — défaut `false` |
+| `anonymization_enabled` | BOOLEAN | Non | Anonymisation des visages activée — défaut `false` |
+
+---
+
+### `attendances`
+
+Une validation de présence par reconnaissance faciale pour un étudiant sur une séance.
+
+| Colonne | Type | Nullable | Description |
+|---|---|:---:|---|
+| `id` | UUID | Non | Clé primaire |
+| `session_id` | UUID (FK → sessions) | Non | Séance concernée — `CASCADE` |
+| `student_id` | UUID (FK → users) | Non | Étudiant concerné — `CASCADE` |
+| `detected_at` | TIMESTAMP | Non | Horodatage de validation |
+| `presence_rate` | FLOAT | Oui | Taux de présence — `1.0` par défaut |
+| `recognition_score` | FLOAT | Oui | Score de similarité cosinus — `null` en mode dégradé |
+| `snapshot_url` | VARCHAR(500) | Oui | Chemin vers la photo de présence `/data/faces/{id}.jpg` |
+
+---
+
+### `engagement_records`
+
+Un enregistrement par frame analysée — environ toutes les 5 secondes par étudiant.
+
+| Colonne | Type | Nullable | Description |
+|---|---|:---:|---|
+| `id` | UUID | Non | Clé primaire |
+| `session_id` | UUID (FK → sessions) | Non | Séance concernée — `CASCADE`, indexé |
+| `student_id` | UUID (FK → users) | Non | Étudiant concerné — `CASCADE`, indexé |
+| `recorded_at` | TIMESTAMP | Non | Horodatage de l'analyse — indexé |
+| `presence_score` | FLOAT | Non | Score de présence [0.0, 1.0] — confidence YOLO |
+| `gaze_score` | FLOAT | Oui | Score de regard gaussien L2CS [0.0, 1.0] |
+| `expression_score` | FLOAT | Oui | Score de valence normalisée HSEmotion [0.0, 1.0] |
+| `engagement_score` | FLOAT | Non | Score global CDC [0.0, 100.0] |
+| `emotion_label` | VARCHAR(20) | Oui | Classe d'émotion dominante (ex: `neutral`, `happiness`) |
+| `gaze_direction` | VARCHAR(10) | Oui | Quadrant du regard : `center`, `left`, `right`, `up`, `down` |
+| `raw_yaw` | FLOAT | Oui | Angle yaw brut L2CS en degrés |
+| `raw_pitch` | FLOAT | Oui | Angle pitch brut L2CS en degrés |
+| `raw_valence` | FLOAT | Oui | Valence brute HSEmotion ∈ [−1, +1] |
+
+---
+
+### `engagement_alerts`
+
+Alerte d'attention déclenchée via EWMA (demi-vie 30s) + régression linéaire sur 5 minutes.
+
+| Colonne | Type | Nullable | Description |
+|---|---|:---:|---|
+| `id` | UUID | Non | Clé primaire |
+| `session_id` | UUID (FK → sessions) | Non | Séance concernée — `CASCADE`, indexé |
+| `student_id` | UUID (FK → users) | Oui | Étudiant concerné — `CASCADE`, indexé |
+| `triggered_at` | TIMESTAMP | Non | Horodatage de déclenchement |
+| `resolved_at` | TIMESTAMP | Oui | Horodatage de résolution — `null` si alerte active |
+| `engagement_score` | FLOAT | Non | Score EWMA moyen au déclenchement |
+| `alert_level` | VARCHAR(20) | Oui | `WARNING` ou `CRITICAL` (pente < −0.3) |
+
+---
+
+### `recommendations`
+
+Artefacts pédagogiques générés par le pipeline RAG en fin de séance ou à la demande.
+
+| Colonne | Type | Nullable | Description |
+|---|---|:---:|---|
+| `id` | UUID | Non | Clé primaire |
+| `session_id` | UUID (FK → sessions) | Non | Séance concernée — `CASCADE`, indexé |
+| `type` | VARCHAR(50) | Non | `summary`, `quiz` ou `recommendation` — indexé |
+| `content` | TEXT | Non | Texte Markdown ou JSON sérialisé |
+| `source_chunks` | JSONB | Oui | Références des entrées KB utilisées pour les recommandations |
+| `generated_at` | TIMESTAMP | Non | Horodatage de génération |
+
+---
+
+### `quiz_submissions`
+
+Soumissions des étudiants aux quiz générés par le RAG.
+
+| Colonne | Type | Nullable | Description |
+|---|---|:---:|---|
+| `id` | UUID | Non | Clé primaire |
+| `session_id` | UUID (FK → sessions) | Non | Séance concernée |
+| `student_id` | UUID (FK → users) | Non | Étudiant ayant soumis |
+| `answers` | JSONB | Non | Réponses soumises `{"0": 2, "1": 0, ...}` |
+| `score` | INTEGER | Non | Nombre de bonnes réponses |
+| `total` | INTEGER | Non | Nombre total de questions |
+| `score_pct` | FLOAT | Non | Pourcentage de réussite |
+| `submitted_at` | TIMESTAMP | Non | Horodatage de soumission |
+
+---
+
+### `configs`
+
+Paramètres métier globaux de l'application (seuils, poids d'engagement).
+
+| Colonne | Type | Description |
 |---|---|---|
-| `id` | uuid | Identifiant unique |
-| `session_id` | uuid | Référence vers `SESSIONS` |
-| `student_id` | uuid | Référence vers `USERS` |
-| `recorded_at` | timestamp | Horodatage de mesure |
-| `presence_score` | float | Sous-score de présence du visage (YOLOv8n-face) |
-| `gaze_score` | float | Sous-score de direction du regard (L2CS-Net) |
-| `expression_score` | float | Sous-score d'expression faciale (HSEmotion) |
-| `engagement_score` | float | Score global pondéré (Formule CDC) |
-| `emotion_label` | string | Libellé de l'émotion détectée |
-| `gaze_direction` | string | Quadrant du regard (center, left, right, up, down) |
-| `raw_yaw` | float | Angle yaw en degrés |
-| `raw_pitch` | float | Angle pitch en degrés |
-| `raw_valence` | float | Score de valence émotionnelle |
+| `id` | UUID | Clé primaire |
+| `key` | VARCHAR | Clé unique (ex: `FACE_MATCH_THRESHOLD`) |
+| `value` | VARCHAR | Valeur associée |
+| `description` | TEXT | Description du paramètre |
 
-**Méthodes** : `EnregistrerScore()`, `CalculerEngagement()`
-
-### `ENGAGEMENT_ALERTS`
-Alerte de décrochage individualisée par étudiant, déclenchée via l'analyse EWMA (half_life 30s) et pente de régression sur 5 minutes.
-
-| Champ | Type | Description |
-|---|---|---|
-| `id` | uuid | Identifiant unique |
-| `session_id` | uuid | Référence vers `SESSIONS` |
-| `student_id` | uuid | Référence vers `USERS` (étudiant concerné) |
-| `triggered_at` | timestamp | Horodatage de déclenchement |
-| `engagement_score` | float | Score ayant déclenché l'alerte |
-| `alert_level` | string | Niveau d'alerte (`WARNING` ou `CRITICAL`) |
-| `resolved_at` | timestamp | Horodatage de résolution (nullable) |
-
-**Méthodes** : `DeclencherAlerte()`, `ResoudreAlerte()`
-
-### `RECOMMENDATIONS`
-Recommandation pédagogique générée par le pipeline RAG en fin de séance, avec traçabilité des sources utilisées.
-
-| Champ | Type | Description | Données de test |
-|---|---|---|---|
-| `id` | uuid | Identifiant unique | - |
-| `session_id` | uuid | Référence vers `SESSIONS` | - |
-| `generated_at` | timestamp | Horodatage de génération | - |
-| `content` | text | Contenu de la recommandation | - |
-| `source_chunks` | jsonb | Passages de la base de connaissances utilisés comme contexte | - |
-
-**Méthodes** : `GenererRecommandation()`, `ConsulterRecommandations()`
-
-### `CONFIGS`
-Paramètres métier globaux de l'application (seuils, poids) stockés dynamiquement.
-
-| Champ | Type | Description | Données de test |
-|---|---|---|---|
-| `id` | uuid | Identifiant unique | 0 |
-| `key` | string | Clé de configuration unique (ex: 'rag_top_k') | 0 |
-| `value` | string | Valeur associée | 0 |
-| `description` | string | Description du paramètre | 0 |
-
-**Méthodes** : `GetConfig()`, `UpdateConfig()`
+---
 
 ## Relations principales
 
 | Relation | Cardinalité |
 |---|---|
-| `USERS` possède `FACE_EMBEDDINGS` | 1 → 0..1 |
-| `USERS` (teacher) enseigne `SESSIONS` | 1 → 0..* |
-| `USERS` (student) est détecté dans `ATTENDANCES` | 1 → 0..* |
-| `SESSIONS` concerne `ATTENDANCES` | 1 → 0..* |
-| `SESSIONS` déclenche `ENGAGEMENT_ALERTS` | 1 → 0..* |
-| `SESSIONS` produit `RECOMMENDATIONS` | 1 → 0..* |
-| `USERS`/`SESSIONS` génère `ENGAGEMENT_RECORDS` | 1 → 0..* |
-
-### Schéma Entité-Association (Simplifié)
-
-```mermaid
-erDiagram
-    USERS ||--o| FACE_EMBEDDINGS : "a un"
-    USERS ||--o{ SESSIONS : "enseigne"
-    USERS ||--o{ ATTENDANCES : "est présent"
-    USERS ||--o{ ENGAGEMENT_RECORDS : "mesuré par"
-    
-    SESSIONS ||--o{ ATTENDANCES : "contient"
-    SESSIONS ||--o{ ENGAGEMENT_RECORDS : "agrège"
-    SESSIONS ||--o{ ENGAGEMENT_ALERTS : "déclenche"
-    SESSIONS ||--o{ RECOMMENDATIONS : "génère"
-    
-    CONFIGS
-```
-
-> Niveau de modélisation logique : toutes les relations sont des associations simples, privilégiant la cardinalité et le sens de dépendance plutôt que des contraintes d'intégrité détaillées.
+| `users` possède `face_embeddings` | 1 → 0..1 |
+| `users` (teacher) est responsable de `classes` | 1 → 0..N |
+| `users` (teacher) enseigne `courses` | 1 → 0..N |
+| `classes` contient `courses` | 1 → 0..N |
+| `courses` contient `sessions` | 1 → 0..N |
+| `users` (teacher) crée `sessions` | 1 → 0..N |
+| `sessions` enregistre `attendances` | 1 → 0..N |
+| `sessions` agrège `engagement_records` | 1 → 0..N |
+| `sessions` déclenche `engagement_alerts` | 1 → 0..N |
+| `sessions` génère `recommendations` | 1 → 0..N |
+| `sessions` reçoit `quiz_submissions` | 1 → 0..N |
 
 ---
-🚧 **TODO** — à compléter au fur et à mesure du développement :
-- [ ] Script de migration (Alembic ou équivalent)
-- [ ] Contraintes d'intégrité exactes (clés étrangères, index) une fois le schéma implémenté
-- [ ] Collection(s) ChromaDB : nom, dimension des vecteurs, métadonnées associées
+
+## Collections ChromaDB
+
+| Collection | Contenu | Filtre de recherche | Dimension embedding |
+|---|---|---|---|
+| `session_contents` | Chunks des supports de cours (PDF/PPTX/DOCX) | `where={"session_id": "uuid-..."}` | 384 (all-MiniLM-L6-v2) |
+| `knowledge_base` | 50 stratégies pédagogiques validées | Sans filtre (base partagée) | 384 (all-MiniLM-L6-v2) |
+
+Chemin de persistance : `./data/chroma_db` (configurable via `CHROMA_DB_DIR`).

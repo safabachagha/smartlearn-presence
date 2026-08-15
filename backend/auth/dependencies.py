@@ -48,12 +48,12 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
 
 def get_current_teacher(current_user: User = Depends(get_current_user)) -> User:
     """
-    Dépendance restreignant l'accès uniquement aux enseignants (role='teacher').
+    Dépendance restreignant l'accès aux enseignants et administrateurs (role='teacher' ou 'admin').
     """
-    if current_user.role != "teacher":
+    if current_user.role not in ["teacher", "admin"]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Seuls les enseignants peuvent accéder à cette fonctionnalité"
+            detail="Seuls les enseignants et administrateurs peuvent accéder à cette fonctionnalité"
         )
     return current_user
 
@@ -65,5 +65,16 @@ def get_current_student(current_user: User = Depends(get_current_user)) -> User:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Accès réservé uniquement aux profils étudiants"
+        )
+    return current_user
+
+def get_current_admin(current_user: User = Depends(get_current_user)) -> User:
+    """
+    Dépendance restreignant l'accès uniquement aux administrateurs (role='admin').
+    """
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accès réservé uniquement aux administrateurs de la scolarité"
         )
     return current_user

@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 # ─── Configuration ────────────────────────────────────────────────────────────
 
 VISION_SERVICE_URL = os.getenv("VISION_SERVICE_URL", "http://localhost:8001")
-FACE_MATCH_THRESHOLD = float(os.getenv("FACE_MATCH_THRESHOLD", "0.60"))
+FACE_MATCH_THRESHOLD = float(os.getenv("FACE_MATCH_THRESHOLD", "0.50"))
 VISION_TIMEOUT_SECONDS = float(os.getenv("VISION_TIMEOUT_SECONDS", "15.0"))
 
 
@@ -102,7 +102,8 @@ def compare_embeddings(
         Tuple (score ∈ [-1.0, 1.0], is_match: bool).
     """
     score = float(np.dot(embedding1, embedding2))
-    return score, score >= FACE_MATCH_THRESHOLD
+    rounded_score = round(score, 2)
+    return score, rounded_score >= FACE_MATCH_THRESHOLD
 
 
 async def check_vision_service_health() -> bool:

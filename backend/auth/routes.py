@@ -248,6 +248,27 @@ async def upload_avatar(
     }
 
 
+@router.get("/users", response_model=list[schemas.UserResponse])
+def list_users(
+    role: str | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Endpoint accessible aux enseignants et administrateurs pour lister les utilisateurs.
+    Paramètre optionnel `role` pour filtrer par 'student', 'teacher' ou 'admin'.
+    Utilisé par l'interface Admin pour l'affectation des étudiants aux classes.
+    """
+    if current_user.role not in ["teacher", "admin"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accès réservé aux enseignants et administrateurs."
+        )
+    query = db.query(User)
+    if role:
+        query = query.filter(User.role == role)
+    return query.order_by(User.full_name).all()
+
 @router.delete("/avatar", response_model=schemas.UserResponse)
 def delete_avatar(
     current_user: User = Depends(get_current_user),

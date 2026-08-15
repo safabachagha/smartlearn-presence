@@ -3,7 +3,7 @@ Schémas Pydantic — Module d'Analyse d'Engagement.
 """
 
 from pydantic import BaseModel, Field
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 
@@ -84,6 +84,7 @@ class EngagementStatsResponse(BaseModel):
     sample_count: int
     active_alerts_count: int
     status: str
+    student_scores: Optional[List[Dict[str, Any]]] = None
 
 
 # ─── Courbe temporelle ────────────────────────────────────────────────────────

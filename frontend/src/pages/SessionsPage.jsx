@@ -381,9 +381,9 @@ export default function SessionsPage() {
               </Card>
             )}
 
-            {/* Quiz QCM */}
+            {/* Quiz */}
             {ragQuiz && ragQuiz.length > 0 && !ragQuiz[0]?.raw && (
-              <Card title={`Quiz QCM — ${ragQuiz.length} question(s)`} icon={HelpCircle}>
+              <Card title={`Quiz — ${ragQuiz.length} question(s)`} icon={HelpCircle}>
 
                 <div className="flex items-center justify-between mb-4">
                   <p className="text-xs text-slate-500">Questions générées à partir du contenu de ce cours.</p>
