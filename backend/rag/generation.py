@@ -64,7 +64,8 @@ class RAGGenerationService:
         return self._call_gemini(prompt, key)
 
     def _call_gemini(self, prompt: str, api_key: str) -> str:
-        """Appel direct et exclusif à l'API Google Gemini."""
+        """Appel direct et resilient a l'API Google Gemini avec retry (Scenario 3)."""
+        import time
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {
@@ -73,20 +74,27 @@ class RAGGenerationService:
             },
         }
         params = {"key": api_key}
-        try:
-            resp = requests.post(GEMINI_API_URL, json=payload, params=params, timeout=30)
-            resp.raise_for_status()
-            data = resp.json()
-            candidates = data.get("candidates", [])
-            if not candidates:
-                raise RuntimeError("L'API Gemini n'a retourné aucun candidat de réponse.")
-            return candidates[0]["content"]["parts"][0]["text"]
-        except requests.RequestException as e:
-            err_msg = resp.text if 'resp' in locals() and hasattr(resp, 'text') else str(e)
-            logger.error(f"[Generation] Erreur API Gemini : {err_msg}")
-            raise RuntimeError(f"Erreur API Gemini : {err_msg}")
+        max_retries = 3
+        last_err = ""
+        for attempt in range(1, max_retries + 1):
+            try:
+                resp = requests.post(GEMINI_API_URL, json=payload, params=params, timeout=35)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    candidates = data.get("candidates", [])
+                    if candidates:
+                        return candidates[0]["content"]["parts"][0]["text"]
+                last_err = f"HTTP {resp.status_code} : {resp.text[:200]}"
+                logger.warning(f"[Generation] Tentative {attempt}/{max_retries} echouee ({last_err}). Reessai...")
+                time.sleep(attempt * 2)
+            except Exception as e:
+                last_err = str(e)
+                logger.warning(f"[Generation] Tentative {attempt}/{max_retries} echouee ({last_err}). Reessai...")
+                time.sleep(attempt * 2)
+        logger.error(f"[Generation] Echec definitif apres {max_retries} tentatives Gemini : {last_err}")
+        raise RuntimeError(f"Service Gemini indisponible ou quota depasse ({last_err}).")
 
-    # ── Génération du résumé ──────────────────────────────────────────────────
+    # ── Generation du resume ──────────────────────────────────────────────────
 
     def generate_summary(self, session_id: str) -> str:
         """
@@ -117,7 +125,12 @@ class RAGGenerationService:
         context = "\n\n---\n\n".join(c["text"] for c in chunks)
 
         prompt = f"""Tu es un professeur universitaire et expert en ingénierie pédagogique.
-À partir de l'intégralité du contenu ci-dessous du support de cours, rédiges un résumé COMPLET, STRUCTURÉ et ÉPUISANT qui couvre l'ENSEMBLE du document.
+À partir de l'intégralité du contenu ci-dessous du support de cours, rédiges un résumé COMPLET, STRUCTURÉ et EXHAUSTIF qui couvre l'ENSEMBLE du document.
+
+RÈGLE ABSOLUE ET STRICTE :
+- Ne commence JAMAIS par une phrase de politesse ou d'introduction conversationnelle (ex: "Absolument !", "Bien sûr", "En tant que...", "Voici le résumé...").
+- Commence DIRECTEMENT et IMMÉDIATEMENT par le premier titre : 📖 **1. VUE D'ENSEMBLE ET OBJECTIFS DU COURS**
+- N'ajoute aucune conclusion conversationnelle à la fin.
 
 LE RÉSUMÉ DOIT IMPÉRATIVEMENT RESPECTER CETTE STRUCTURE :
 
@@ -145,7 +158,7 @@ RÉSUMÉ COMPLET DU COURS :"""
 
     # ── Génération du quiz QCM ────────────────────────────────────────────────
 
-    def generate_quiz(self, session_id: str, num_questions: int = 5) -> list[dict]:
+    def generate_quiz(self, session_id: str, num_questions: int = 10) -> list[dict]:
         """
         Génère un quiz QCM basé strictement sur le contenu du cours.
 
@@ -184,7 +197,7 @@ Format JSON attendu :
   {{
     "question": "texte de la question",
     "options": ["Option A", "Option B", "Option C", "Option D"],
-    "correct_index": 0,
+    "correct_index": 2, // Variable aléatoirement entre 0, 1, 2 et 3
     "explanation": "Explication claire de pourquoi c'est la bonne réponse"
   }}
 ]
@@ -214,6 +227,7 @@ QUIZ JSON :"""
         try:
             questions = json.loads(cleaned)
             # Validation basique de la structure
+            import random
             validated = []
             for q in questions:
                 if (
@@ -226,6 +240,12 @@ QUIZ JSON :"""
                     and isinstance(q["correct_index"], int)
                     and 0 <= q["correct_index"] <= 3
                 ):
+                    # Mélanger aléatoirement les options pour que la bonne réponse ne soit pas toujours la première
+                    options = list(q["options"])
+                    correct_opt = options[q["correct_index"]]
+                    random.shuffle(options)
+                    q["options"] = options
+                    q["correct_index"] = options.index(correct_opt)
                     validated.append(q)
             if validated:
                 return validated

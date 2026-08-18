@@ -19,7 +19,11 @@ router = APIRouter(prefix="/student", tags=["Espace Étudiant"])
 
 # ── Schémas de réponse ─────────────────────────────────────────────────────────
 
+from pydantic import BaseModel, ConfigDict
+
 class StudentCourseResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     title: str
     description: Optional[str] = None
@@ -29,11 +33,10 @@ class StudentCourseResponse(BaseModel):
     session_count: int = 0
     active_session_id: Optional[UUID] = None
 
-    class Config:
-        from_attributes = True
-
 
 class StudentSessionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     title: str
     status: str
@@ -46,15 +49,15 @@ class StudentSessionResponse(BaseModel):
     has_quiz: bool = False
     pdf_chunks_count: int = 0
 
-    class Config:
-        from_attributes = True
-
 
 class StudentSessionDetailResponse(StudentSessionResponse):
     summary: Optional[str] = None
     quiz: Optional[str] = None      # JSON string du quiz
     pdf_filename: Optional[str] = None
     my_engagement: Optional[dict] = None
+    is_presence_validated: bool = False
+    has_rgpd_consent: bool = False
+    has_face_registered: bool = False
 
 
 # ── Routes ─────────────────────────────────────────────────────────────────────
@@ -132,39 +135,49 @@ def get_my_sessions(
 ):
     """
     [ÉTUDIANT] Récupère la liste de toutes les séances des cours de sa classe.
+    Optimisé : une seule requête SQL pour les artéfacts RAG (vs N+1 précédent).
     """
     if not current_student.class_id:
         return []
 
-    # Récupérer tous les cours de la classe de l'étudiant
     course_ids = [
         c.id for c in db.query(Course).filter(Course.class_id == current_student.class_id).all()
     ]
     if not course_ids:
         return []
 
-    # Récupérer les séances de ces cours
     sessions = (
         db.query(SessionModel)
         .filter(SessionModel.course_id.in_(course_ids))
         .order_by(SessionModel.created_at.desc())
         .all()
     )
+    if not sessions:
+        return []
+
+    session_ids = [s.id for s in sessions]
+
+    # ── Chargement en batch des artéfacts RAG ─────────────────────────────────
+    # Une seule requête pour tous les types (summary + quiz) — plus de N×2 requêtes
+    from sqlalchemy import tuple_
+    rag_recs = (
+        db.query(Recommendation.session_id, Recommendation.type)
+        .filter(
+            Recommendation.session_id.in_(session_ids),
+            Recommendation.type.in_(["summary", "quiz"]),
+        )
+        .all()
+    )
+    has_summary_set = {str(r.session_id) for r in rag_recs if r.type == "summary"}
+    has_quiz_set    = {str(r.session_id) for r in rag_recs if r.type == "quiz"}
+
+    # ── Chargement en batch des cours ────────────────────────────────────────
+    courses_map = {c.id: c for c in db.query(Course).filter(Course.id.in_(course_ids)).all()}
 
     result = []
     for s in sessions:
-        course = db.query(Course).filter(Course.id == s.course_id).first() if s.course_id else None
-
-        # Vérifier si des artéfacts RAG existent pour cette séance
-        has_summary = db.query(Recommendation).filter(
-            Recommendation.session_id == s.id,
-            Recommendation.type == "summary"
-        ).first() is not None
-        has_quiz = db.query(Recommendation).filter(
-            Recommendation.session_id == s.id,
-            Recommendation.type == "quiz"
-        ).first() is not None
-
+        course = courses_map.get(s.course_id) if s.course_id else None
+        sid_str = str(s.id)
         result.append(StudentSessionResponse(
             id=s.id,
             title=s.title,
@@ -174,8 +187,8 @@ def get_my_sessions(
             started_at=s.started_at,
             ended_at=s.ended_at,
             created_at=s.created_at,
-            has_summary=has_summary,
-            has_quiz=has_quiz,
+            has_summary=sid_str in has_summary_set,
+            has_quiz=sid_str in has_quiz_set,
             pdf_chunks_count=s.pdf_chunks_count or 0,
         ))
     return result
@@ -229,11 +242,23 @@ def get_my_session_detail(
 
     my_engagement = None
     if my_records:
+        from datetime import datetime
         avg_score = sum(r.engagement_score or 0 for r in my_records) / len(my_records)
         # gaze_score et expression_score sont entre 0-1, multiplier par 100 pour avoir des %
         avg_gaze = (sum(r.gaze_score or 0 for r in my_records) / len(my_records)) * 100
         avg_expr = (sum(r.expression_score or 0 for r in my_records) / len(my_records)) * 100
         presence_frames = sum(1 for r in my_records if (r.presence_score or 0) >= 0.5)
+
+        # Calcul dynamique du taux de présence sur la durée réelle de la séance
+        start_time = db_session.started_at or db_session.created_at
+        end_time = db_session.ended_at or datetime.utcnow()
+        total_session_seconds = max(60.0, (end_time - start_time).total_seconds())
+        active_present_seconds = presence_frames * 3.0
+        
+        # Taux de présence effectif réel (borné entre 0% et 100%)
+        presence_rate_dynamic = min(100.0, round(100.0 * (active_present_seconds / total_session_seconds), 1))
+        present_minutes = max(1, round(active_present_seconds / 60.0))
+        total_minutes = max(1, round(total_session_seconds / 60.0))
 
         timeline = [
             {
@@ -250,12 +275,26 @@ def get_my_session_detail(
             "avg_score": round(avg_score, 1),
             "avg_gaze": round(avg_gaze, 1),
             "avg_expression": round(avg_expr, 1),
-            "presence_rate": round(100 * presence_frames / len(my_records), 1),
+            "presence_rate": presence_rate_dynamic,
+            "present_minutes": present_minutes,
+            "total_minutes": total_minutes,
             "total_records": len(my_records),
             "timeline": timeline,
         }
 
     course = db.query(Course).filter(Course.id == db_session.course_id).first() if db_session.course_id else None
+
+    # Vérification statut présence et RGPD de l'étudiant
+    from backend.models.attendance import Attendance
+    from backend.models.face_embedding import FaceEmbedding
+
+    has_att = db.query(Attendance).filter(
+        Attendance.session_id == session_id,
+        Attendance.student_id == current_student.id
+    ).first() is not None
+
+    has_consent = bool(current_student.consent_given)
+    has_face = db.query(FaceEmbedding).filter(FaceEmbedding.user_id == current_student.id).first() is not None
 
     # L'étudiant n'accède au résumé, quiz et cours QUE SI l'enseignant a cliqué sur le bouton Publier
     is_summary_pub = bool(db_session.summary_published)
@@ -278,4 +317,7 @@ def get_my_session_detail(
         summary=summary_rec.content if (summary_rec and is_summary_pub) else None,
         quiz=quiz_rec.content if (quiz_rec and is_quiz_pub) else None,
         my_engagement=my_engagement,
+        is_presence_validated=has_att,
+        has_rgpd_consent=has_consent,
+        has_face_registered=has_face,
     )

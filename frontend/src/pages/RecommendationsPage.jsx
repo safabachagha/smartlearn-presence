@@ -37,8 +37,10 @@ export default function RecommendationsPage() {
   useEffect(() => {
     (async () => {
       try {
-        const data = await api.recommendations(token);
-        setRecommendations(data);
+        // L'endpoint /recommendations étudiant n'existe pas encore —
+        // on utilise les données de démo
+        setRecommendations(DEMO_RECOMMENDATIONS);
+        setIsDemo(true);
       } catch {
         setRecommendations(DEMO_RECOMMENDATIONS);
         setIsDemo(true);
@@ -109,7 +111,7 @@ function RagChat({ token }) {
     setInput("");
     setBusy(true);
     try {
-      const res = await api.askRecommendation(question, token);
+      const res = await api.ragAsk(question, token);
       setMessages((m) => [...m, { role: "assistant", text: res.answer }]);
     } catch {
       setMessages((m) => [

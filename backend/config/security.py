@@ -1,57 +1,81 @@
 import os
+import sys
 from datetime import datetime, timedelta
-from typing import Optional, Union
+from typing import Optional
 from jose import jwt
 import bcrypt
 from dotenv import load_dotenv
 
-# Charger les variables d'environnement
 load_dotenv()
 
-# Récupération des paramètres de sécurité avec valeurs par défaut de secours
-SECRET_KEY = os.getenv("SECRET_KEY", "cle_secrete_super_securisee_par_defaut_123456")
-ALGORITHM = os.getenv("ALGORITHM", "HS256")
-JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")))
+# ── Clé secrète JWT ───────────────────────────────────────────────────────────
+SECRET_KEY = os.getenv("SECRET_KEY", "")
+if not SECRET_KEY:
+    import secrets as _secrets
+    SECRET_KEY = _secrets.token_hex(32)
+    import logging as _log
+    _log.getLogger(__name__).warning(
+        "[SÉCURITÉ] SECRET_KEY non définie dans .env — clé éphémère générée. "
+        "Tous les tokens JWT seront invalidés au prochain redémarrage. "
+        "Définissez SECRET_KEY dans votre fichier .env pour la production."
+    )
+
+ALGORITHM          = os.getenv("ALGORITHM", "HS256")
+JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")))
+
+# Durée du refresh token — 7 jours par défaut, configurable
+REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
+
 
 def hash_password(password: str) -> str:
-    """
-    Hache un mot de passe en utilisant directement l'algorithme bcrypt (sans passlib).
-    """
-    # bcrypt requiert des octets (bytes)
-    pwd_bytes = password.encode('utf-8')
-    # Génération d'un sel et hachage
+    """Hache un mot de passe avec bcrypt."""
+    pwd_bytes = password.encode("utf-8")
     salt = bcrypt.gensalt()
     hashed = bcrypt.hashpw(pwd_bytes, salt)
-    # Retourne sous forme de chaîne de caractères
-    return hashed.decode('utf-8')
+    return hashed.decode("utf-8")
+
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """
-    Vérifie si un mot de passe en clair correspond à sa version hachée.
-    """
-    pwd_bytes = plain_password.encode('utf-8')
-    hashed_bytes = hashed_password.encode('utf-8')
-    return bcrypt.checkpw(pwd_bytes, hashed_bytes)
+    """Vérifie un mot de passe en clair contre son hash bcrypt."""
+    return bcrypt.checkpw(
+        plain_password.encode("utf-8"),
+        hashed_password.encode("utf-8"),
+    )
+
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     """
-    Génère un jeton JWT d'accès sécurisé contenant les données fournies.
-    
-    Args:
-        data: Les données à inclure dans le payload du token (ex: sub, role).
-        expires_delta: La durée de validité du token. Si non fournie, utilise la valeur par défaut.
-        
-    Returns:
-        Le jeton JWT sous forme de chaîne de caractères.
+    Génère un access token JWT (courte durée — 60 min par défaut).
+    Payload : sub (email), role, type='access', exp.
     """
     to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.utcnow() + expires_delta
-    else:
-        expire = datetime.utcnow() + timedelta(minutes=JWT_EXPIRE_MINUTES)
-    
-    # Ajout du champ d'expiration standard (exp) dans le payload du JWT
-    to_encode.update({"exp": expire})
-    
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
+    expire = datetime.utcnow() + (expires_delta or timedelta(minutes=JWT_EXPIRE_MINUTES))
+    to_encode.update({"exp": expire, "type": "access"})
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def create_refresh_token(data: dict) -> str:
+    """
+    Génère un refresh token JWT (longue durée — 7 jours par défaut).
+    Payload : sub (email), type='refresh', exp.
+
+    Le refresh token ne contient PAS le rôle — il sert uniquement
+    à obtenir un nouvel access token via POST /auth/refresh.
+    """
+    to_encode = data.copy()
+    expire = datetime.utcnow() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    to_encode.update({"exp": expire, "type": "refresh"})
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def decode_token(token: str) -> dict:
+    """
+    Décode et valide un token JWT (access ou refresh).
+
+    Returns:
+        Payload dict du token.
+
+    Raises:
+        jose.JWTError : Token invalide, expiré ou signature incorrecte.
+    """
+    return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime
 from typing import Optional, List
 from uuid import UUID
@@ -6,19 +6,19 @@ from uuid import UUID
 
 class ClassCreate(BaseModel):
     """Schéma pour créer une nouvelle classe."""
-    name: str = Field(..., min_length=2, description="Nom de la classe (ex: 'L3 Informatique A')")
-    level: Optional[str] = Field(None, description="Niveau pédagogique (ex: 'L3', 'M1')")
+    name: str = Field(..., min_length=2, description="Nom de la classe (ex: '4IA2')")
+    level: Optional[str] = Field(None, description="Niveau pédagogique (ex: '4ème année')")
     teacher_id: Optional[UUID] = Field(None, description="ID de l'enseignant responsable")
 
-    model_config = {
-        "json_schema_extra": {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "name": "4IA2",
                 "level": "4ème année",
-                "teacher_id": "123e4567-e89b-12d3-a456-426614174000"
+                "teacher_id": "123e4567-e89b-12d3-a456-426614174000",
             }
         }
-    }
+    )
 
 
 class ClassUpdate(BaseModel):
@@ -30,6 +30,8 @@ class ClassUpdate(BaseModel):
 
 class ClassResponse(BaseModel):
     """Schéma de réponse pour une classe."""
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     name: str
     level: Optional[str] = None
@@ -38,12 +40,11 @@ class ClassResponse(BaseModel):
     student_count: Optional[int] = 0
     course_count: Optional[int] = 0
 
-    class Config:
-        from_attributes = True
-
 
 class StudentBrief(BaseModel):
     """Résumé d'un étudiant pour la liste de la classe."""
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     full_name: str
     email: str
@@ -51,23 +52,21 @@ class StudentBrief(BaseModel):
     consent_given: bool = False
     class_id: Optional[UUID] = None
 
-    class Config:
-        from_attributes = True
-
 
 class CourseBrief(BaseModel):
     """Résumé d'un cours pour le détail de la classe."""
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     title: str
     description: Optional[str] = None
     teacher_id: Optional[UUID] = None
     teacher_name: Optional[str] = None
 
-    class Config:
-        from_attributes = True
-
 
 class ClassDetailResponse(ClassResponse):
     """Détail complet d'une classe avec ses étudiants et ses cours."""
+    model_config = ConfigDict(from_attributes=True)
+
     students: List[StudentBrief] = []
     courses: List[CourseBrief] = []

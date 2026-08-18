@@ -1,41 +1,44 @@
 # SmartLearn-Presence
 
-Plateforme intelligente d'e-learning combinant **reconnaissance faciale automatique**, **analyse d'engagement en temps réel** et **recommandations pédagogiques générées par IA (RAG)**.
+Plateforme intelligente d'e-learning combinant **reconnaissance faciale automatique**, **analyse d'engagement en temps réel**, **recommandations pédagogiques générées par IA (RAG)** et **haute résilience aux pannes**.
 
-Développée pour l'école **ESPRIT**, la plateforme permet aux enseignants de valider automatiquement les présences, de mesurer l'attention des étudiants pendant les cours et de générer des contenus pédagogiques personnalisés à partir des supports de cours.
+Développée pour l'école **ESPRIT**, la plateforme permet aux enseignants de valider automatiquement les présences, de mesurer l'attention continue des étudiants pendant les cours en direct, de générer des contenus pédagogiques (résumés, quiz de 10 questions) à partir des supports de cours, et de gérer les réclamations et notifications en temps réel.
 
 ---
 
-## Fonctionnalités principales
+## ✨ Fonctionnalités principales
 
 | Fonctionnalité | Description |
 |---|---|
-| Reconnaissance faciale | Validation automatique des présences par YOLOv8n-face + ArcFace (99,77 % précision LFW) |
-| Analyse d'engagement | Score temps réel basé sur présence (YOLO), regard (L2CS-Net) et expression (HSEmotion) |
-| Génération RAG | Résumé du cours, quiz QCM et recommandations pédagogiques via Google Gemini |
-| Espace enseignant | Tableau de bord temps réel, alertes de décrochage, publication des artefacts |
-| Espace étudiant | Validation de présence, suivi d'engagement live, accès au résumé et quiz |
-| Espace admin | Gestion des classes, cours, comptes et import CSV en masse |
-| Conformité RGPD | Consentement explicite, chiffrement AES-256-GCM, droit à l'oubli |
+| 👤 **Reconnaissance faciale** | Validation automatique des présences par YOLOv8n-face + ArcFace (99,77 % précision LFW) avec capture de snapshot |
+| 📹 **Pointage Manuel & Secours** | Prise en charge sécurisée des pannes de caméra par pointage enseignant (`+ Pointer`) avec traçabilité |
+| 🧠 **Analyse d'engagement IA** | Score temps réel combinant présence continue (YOLO), regard 3D (L2CS-Net), expression (HSEmotion) et lissage BiLSTM |
+| 🛡️ **Haute Résilience (5 Pannes)** | Dégradation gracieuse en cas de panne IA (8001), tolérance aux coupures Wi-Fi, saturation Gemini et arrêt serveur |
+| 🤖 **Génération RAG & Quiz** | Résumé de cours structuré, Quiz QCM calibré à **10 questions** avec explications, et recommandations pédagogiques |
+| 🔔 **Notifications & Réclamations** | Flux de notifications en direct (pastille animée) et système de réclamations bidirectionnel (Étudiant $\leftrightarrow$ Prof $\leftrightarrow$ Admin) |
+| 👨‍🏫 **Espace Enseignant** | Tableau de bord temps réel (< 2.5s), alertes de décrochage/coupure caméra, suivi des quiz et publication granulaire |
+| 🎓 **Espace Étudiant** | Parcours guidé en 3 étapes (RGPD $\rightarrow$ Scan facial $\rightarrow$ Cours & Webcam IA), quiz interactif et téléchargement direct |
+| ⚙️ **Espace Administration** | Gestion des classes, cours, utilisateurs, assignations, import CSV sécurisé et arbitrage des réclamations |
+| 🔒 **Sécurité & RGPD** | Consentement explicite, chiffrement AES-256-GCM, Refresh Token JWT, Rate Limiting, expiration des tokens de réinitialisation |
 
 ---
 
-## Stack technique
+## 🛠️ Stack technique
 
 | Couche | Technologie |
 |---|---|
-| Frontend | React 18 + Vite + Tailwind CSS |
-| Backend API | FastAPI (Python) — port 8000 |
-| Microservice IA | FastAPI (Python) — port 8001 |
-| Base de données | PostgreSQL 14+ |
-| Base vectorielle | ChromaDB |
-| Modèles IA | YOLOv8n-face, ArcFace buffalo_l, L2CS-Net, HSEmotion ONNX |
-| LLM | Google Gemini 2.5 Flash Lite |
-| Embedding | all-MiniLM-L6-v2 (sentence-transformers) |
+| **Frontend** | React 18 + Vite + Tailwind CSS + Recharts + Lucide Icons |
+| **Backend API** | FastAPI (Python 3.10+) — port 8000 |
+| **Microservice IA** | FastAPI + PyTorch + ONNX Runtime (Python) — port 8001 |
+| **Base de données** | PostgreSQL 14+ (SQLAlchemy ORM) |
+| **Base vectorielle** | ChromaDB (Stockage persistant des embeddings) |
+| **Modèles Vision IA** | YOLOv8n-face, ArcFace buffalo_l, L2CS-Net, HSEmotion ONNX |
+| **LLM & Génération** | Google Gemini 2.5 Flash Lite |
+| **Embeddings RAG** | all-MiniLM-L6-v2 (sentence-transformers) |
 
 ---
 
-## Lancement rapide
+## 🚀 Lancement rapide
 
 ### Prérequis
 
@@ -43,13 +46,13 @@ Développée pour l'école **ESPRIT**, la plateforme permet aux enseignants de v
 - Node.js 18+
 - PostgreSQL 14+
 
-### Démarrage
+### Démarrage des 3 services
 
 ```bash
 # Terminal 1 — Microservice IA (port 8001)
 .\venv\Scripts\Activate
 pip install -r requirements.txt
-python scripts/download_models.py        # une seule fois
+python scripts/download_models.py        # une seule fois au premier lancement
 python -m uvicorn ai_engine.api:app --host 0.0.0.0 --port 8001 --reload
 
 # Terminal 2 — Backend principal (port 8000)
@@ -61,13 +64,15 @@ cd frontend
 npm run dev
 ```
 
-Ouvrir **http://localhost:5173** dans le navigateur.
+Ouvrir **http://localhost:5173** dans votre navigateur.
 
-Compte administrateur par défaut : `admin@esprit.tn` / `admin123`
+- **Compte administrateur par défaut :** `admin@esprit.tn` / `admin123`
+- **Compte enseignant par défaut :** `asma.bacha@esprit.tn` / `prof123`
+- **Compte étudiant par défaut :** `safa.bachagha@esprit.tn` / `etudiant123`
 
 ---
 
-## Variables d'environnement
+## ⚙️ Variables d'environnement
 
 Créer un fichier `.env` à la racine à partir de `.env.example` :
 
@@ -77,61 +82,68 @@ SECRET_KEY=votre_cle_secrete_jwt
 ENCRYPTION_KEY=votre_cle_aes_256_base64
 GEMINI_API_KEY=votre_cle_api_google_gemini
 CHROMA_DB_DIR=./data/chroma_db
+VISION_SERVICE_URL=http://localhost:8001
+CORS_ORIGINS=http://localhost:5173,http://localhost:3000
+FRONTEND_URL=http://localhost:5173
 ```
 
 ---
 
-## Structure du projet
+## 📁 Structure du projet
 
 ```
 smartlearn-presence/
-├── backend/            # API principale FastAPI (Auth, Sessions, Engagement, RAG, Admin...)
-├── ai_engine/          # Microservice IA (YOLO, ArcFace, L2CS-Net, HSEmotion)
-├── frontend/           # SPA React + Vite (espaces Enseignant, Étudiant, Admin)
-├── data/               # Modèles IA, base de connaissances, ChromaDB, avatars
-├── documentation/      # Documentation technique et utilisateur (17 fichiers)
-├── tests/              # Tests unitaires pytest (Auth, Vision, Engagement, RAG)
-├── scripts/            # Téléchargement des modèles IA
+├── backend/            # API principale FastAPI (Auth, Sessions, Engagement, RAG, Admin, Notifications, Claims...)
+├── ai_engine/          # Microservice IA (YOLO, ArcFace, L2CS-Net, HSEmotion, BiLSTM)
+├── frontend/           # SPA React + Vite (Espaces Enseignant, Étudiant, Admin)
+├── data/               # Modèles IA ONNX/PT, ChromaDB, avatars, supports de cours
+├── documentation/      # Documentation technique et utilisateur officielle (19 fichiers)
+│   ├── technique/      # Architecture, BDD, API REST, Sécurité, Résilience, Vision, Engagement, RAG...
+│   └── utilisateur/    # Guides Enseignant, Étudiant, Admin, Secours, Démarrage rapide, FAQ...
+├── tests/              # Tests unitaires & intégration pytest (Auth, Vision, Engagement, RAG)
+├── scripts/            # Téléchargement automatique des modèles IA et migrations
 ├── requirements.txt    # Dépendances Python
-└── .env.example        # Modèle de configuration
+└── .env.example        # Modèle de configuration d'environnement
 ```
 
 ---
 
-## Documentation
+## 📚 Documentation Officielle
 
-### Démarrage utilisateur
+La documentation complète du projet est disponible dans le dossier [`documentation/`](./documentation/) :
 
-| Guide | Description |
-|---|---|
-| [Démarrage rapide](./documentation/utilisateur/guide_demarrage_rapide.md) | Lancer l'application et premiers pas par rôle |
-| [Guide Enseignant](./documentation/utilisateur/guide_enseignant.md) | Séances, engagement, RAG, publication |
-| [Guide Étudiant](./documentation/utilisateur/guide_etudiant.md) | Présence, engagement live, quiz |
-| [Guide Administrateur](./documentation/utilisateur/guide_admin.md) | Classes, cours, comptes, import CSV |
-| [FAQ](./documentation/utilisateur/faq.md) | Questions fréquentes |
+### Guides Utilisateur
+- 🚀 [Guide de démarrage rapide](./documentation/utilisateur/guide_demarrage_rapide.md)
+- 👨‍🏫 [Guide Enseignant](./documentation/utilisateur/guide_enseignant.md)
+- 🎓 [Guide Étudiant](./documentation/utilisateur/guide_etudiant.md)
+- ⚙️ [Guide Administrateur](./documentation/utilisateur/guide_admin.md)
+- 🛡️ [Guide Pannes & Recours (Nouveau)](./documentation/utilisateur/guide_pannes_et_recours.md)
+- ❓ [FAQ (28 questions/réponses)](./documentation/utilisateur/faq.md)
 
-### Référence technique
-
-| Document | Description |
-|---|---|
-| [Architecture](./documentation/technique/architecture.md) | Vue globale, microservices, pipeline IA |
-| [Installation](./documentation/technique/installation.md) | Configuration complète, variables d'environnement |
-| [API REST](./documentation/technique/api.md) | Référence de tous les endpoints |
-| [Base de données](./documentation/technique/base_de_donnees.md) | Schéma PostgreSQL + ChromaDB |
-| [Tests](./documentation/technique/tests.md) | Stratégie et référence des tests |
-| [Glossaire](./documentation/technique/glossaire.md) | Définitions des termes techniques |
+### Référence Technique & Architecture
+- 🏗️ [Architecture Globale & Temps Réel](./documentation/technique/architecture.md)
+- 🚨 [Scénarios de Résilience & Pannes (Nouveau)](./documentation/technique/scenarios_resilience_pannes.md)
+- 🔔 [Architecture Notifications & Réclamations (Nouveau)](./documentation/technique/notifications_reclamations.md)
+- 💾 [Schéma de Base de Données (PostgreSQL + ChromaDB)](./documentation/technique/base_de_donnees.md)
+- 🌐 [Référence API REST (Endpoints)](./documentation/technique/api.md)
+- 🔒 [Authentification, Sécurité & RGPD](./documentation/technique/auth_utilisateurs.md)
+- 👤 [Pipeline de Reconnaissance Faciale](./documentation/technique/reconnaissance_faciale.md)
+- 📈 [Analyse d'Engagement & Algorithmes IA](./documentation/technique/analyse_engagement.md)
+- 🤖 [Pipeline RAG & Génération de Quiz (10 Questions)](./documentation/technique/rag_pipeline.md)
+- 💻 [Architecture Frontend React SPA](./documentation/technique/frontend.md)
+- 🧪 [Stratégie de Tests Automatisés](./documentation/technique/tests.md)
+- 📖 [Glossaire Technique](./documentation/technique/glossaire.md)
 
 ---
 
-## Tests
+## 🧪 Exécution des Tests
 
 ```bash
-# Lancer tous les tests
+# Lancer toute la suite de tests
 python -m pytest tests/ -v
 
-# Par module
+# Par module spécifique
 python -m pytest tests/test_auth/ -v
-python -m pytest tests/test_vision/ -v
 python -m pytest tests/test_engagement/ -v
 python -m pytest tests/test_rag.py -v
 ```

@@ -318,3 +318,25 @@ Le fallback en simulation garantit que le système ne bloque jamais même en abs
 | `SMTP_PASSWORD`    | Non         | Mot de passe SMTP                                                        |
 
 Sans `DATABASE_URL`, `SECRET_KEY` ou `ENCRYPTION_KEY`, l'application refuse de démarrer. Sans variables SMTP, le service email bascule automatiquement en mode simulation console.
+
+
+---
+
+### 10. Améliorations de Sécurité & Robustesse Récentes
+
+1. **Expiration et Nettoyage des Reset Tokens :**
+   - La colonne `reset_token_expires_at` limite la validité d'un lien de réinitialisation de mot de passe à **30 minutes**.
+   - Toute tentative d'utilisation d'un token expiré est rejetée et le token est purgé.
+2. **Suppression de l'exposition du Reset Link HTTP :**
+   - Le champ `dev_reset_link` a été supprimé des réponses HTTP de l'API. En environnement de développement sans serveur SMTP configuré, le lien est uniquement affiché dans les logs sécurisés du serveur.
+3. **Validation Robuste des Mots de Passe & Emails :**
+   - Validation de format via `EmailStr` de Pydantic.
+   - Longueur minimale de 8 caractères pour les mots de passe.
+4. **Validation Stricte des Uploads de Fichiers :**
+   - *Avatars :* Contrôle strict du type MIME (`image/jpeg`, `image/png`, `image/webp`, `image/gif`) et limite de taille à 5 MB.
+   - *Imports CSV d'étudiants :* Limite de taille à 2 MB et contrôle des colonnes requises (`email`, `full_name`, `class_name`).
+5. **CORS Dynamique & Configuration d'Environnement :**
+   - Remplacement de `allow_origins=["*"]` par la variable d'environnement `CORS_ORIGINS`.
+   - Utilisation de `FRONTEND_URL` dynamique pour construire les liens d'activation et de réinitialisation.
+6. **Refresh Token JWT Automatique :**
+   - Implémentation du endpoint `POST /api/v1/auth/refresh` et intégration dans le client frontend `api.js` avec intercepteur HTTP 401 pour renouveler la session sans déconnexion intempestive.

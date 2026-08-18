@@ -224,3 +224,62 @@ Paramètres métier globaux de l'application (seuils, poids d'engagement).
 | `knowledge_base` | 50 stratégies pédagogiques validées | Sans filtre (base partagée) | 384 (all-MiniLM-L6-v2) |
 
 Chemin de persistance : `./data/chroma_db` (configurable via `CHROMA_DB_DIR`).
+
+
+---
+
+## 7. Table `notifications` (Module Notifications)
+
+Enregistre les notifications adressées aux utilisateurs (alertes, convocations, réclamations, informations générales).
+
+```sql
+CREATE TABLE notifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title VARCHAR(255) NOT NULL,
+    message TEXT NOT NULL,
+    type VARCHAR(50) NOT NULL DEFAULT 'info', -- 'info', 'warning', 'success', 'alert', 'claim'
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX ix_notifications_user_id ON notifications(user_id);
+CREATE INDEX ix_notifications_is_read ON notifications(is_read);
+```
+
+---
+
+## 8. Table `claims` (Module Réclamations)
+
+Gère les réclamations bidirectionnelles et l'arbitrage administratif (problèmes de caméra, contestation de présence, questions pédagogiques).
+
+```sql
+CREATE TABLE claims (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    sender_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recipient_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    recipient_role VARCHAR(50) NOT NULL, -- 'teacher', 'student', 'admin'
+    claim_type VARCHAR(100) NOT NULL,    -- 'camera_issue', 'attendance_dispute', 'pedagogical', 'technical', 'other'
+    title VARCHAR(255) NOT NULL,
+    description TEXT NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'pending', -- 'pending', 'resolved', 'rejected'
+    resolution_note TEXT,
+    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX ix_claims_sender_id ON claims(sender_id);
+CREATE INDEX ix_claims_recipient_id ON claims(recipient_id);
+CREATE INDEX ix_claims_status ON claims(status);
+```
+
+---
+
+## 9. Colonnes récentes ajoutées aux tables existantes
+
+- **`users.reset_token_expires_at`** : Horodatage d'expiration du token de réinitialisation de mot de passe (durée de validité : 30 minutes).
+- **`attendances.snapshot_url`** : URL du cliché instantané capturé lors de la validation de présence par scan facial.
+- **`sessions.summary_published`** (BOOLEAN) : Indique si le résumé de cours a été publié par l'enseignant pour les étudiants.
+- **`sessions.quiz_published`** (BOOLEAN) : Indique si le Quiz QCM a été publié par l'enseignant.
+- **`sessions.pdf_published`** (BOOLEAN) : Indique si le support de cours (PDF/PPTX) est accessible en téléchargement direct pour les étudiants.
+- **`sessions.pdf_filename`** (VARCHAR) : Nom d'origine du fichier de support de cours indexé.

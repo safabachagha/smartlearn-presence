@@ -86,7 +86,7 @@ export default function ProfilePage() {
               type="file"
               ref={fileInputRef}
               onChange={handleAvatarFileSelect}
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp,image/gif"
               className="hidden"
             />
 

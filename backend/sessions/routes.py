@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Request
 from sqlalchemy.orm import Session
 from uuid import UUID
 from datetime import datetime
@@ -17,6 +17,10 @@ from backend.config.crypto import decrypt_embedding
 from backend.vision.service import extract_face_embedding, compare_embeddings
 
 router = APIRouter(prefix="/sessions", tags=["Gestion des Séances"])
+
+def _get_limiter():
+    from backend.app import limiter
+    return limiter
 
 # =====================================================================
 # ROUTES ENSEIGNANT
@@ -74,8 +78,19 @@ def end_session(
             detail="Séance introuvable ou vous n'êtes pas l'enseignant responsable."
         )
 
-    # Déclenchement automatique du Dual RAG
+    # Déclenchement automatique du Dual RAG + reset des smoothers d'engagement
     try:
+        # Réinitialiser les smoothers de tous les étudiants de cette séance
+        # pour que la prochaine séance démarre avec des filtres propres
+        try:
+            from ai_engine.engagement.engagement_pipeline import get_engagement_pipeline
+            get_engagement_pipeline().reset_smoother()  # reset global = tous les étudiants
+            import logging as _log
+            _log.getLogger(__name__).info(f"[EndSession] Smoothers réinitialisés pour la séance {session_id}")
+        except Exception as e_reset:
+            import logging as _log
+            _log.getLogger(__name__).warning(f"[EndSession] Reset smoothers impossible : {e_reset}")
+
         from backend.rag.routes import _get_generation_service, _save_rag_artifact
         from backend.engagement.crud import get_session_engagement_stats, get_session_alerts
         
@@ -152,16 +167,33 @@ def publish_session_artifacts(
     return db_session
 
 
-@router.get("/history", response_model=list[schemas.SessionResponse])
+@router.get("/history")
 def get_my_sessions_history(
+    page: int = 1,
+    limit: int = 20,
     db: Session = Depends(get_db),
     current_teacher: User = Depends(get_current_teacher)
 ):
     """
-    [ENSEIGNANT] Récupère l'historique complet de toutes ses séances de cours,
-    de la plus récente à la plus ancienne.
+    [ENSEIGNANT] Historique paginé des séances.
+    - page  : numéro de page (commence à 1)
+    - limit : éléments par page (défaut 20, max 100)
+    Retourne : { items, total, page, limit, pages }
     """
-    return crud.get_teacher_sessions(db=db, teacher_id=current_teacher.id)
+    limit = min(max(1, limit), 100)
+    page  = max(1, page)
+    skip  = (page - 1) * limit
+
+    total = crud.count_teacher_sessions(db=db, teacher_id=current_teacher.id)
+    items = crud.get_teacher_sessions(db=db, teacher_id=current_teacher.id, skip=skip, limit=limit)
+
+    return {
+        "items": items,
+        "total": total,
+        "page":  page,
+        "limit": limit,
+        "pages": max(1, -(-total // limit)),  # ceil division
+    }
 
 
 @router.get("/{session_id}", response_model=schemas.SessionDetailResponse)
@@ -293,32 +325,41 @@ def get_active_sessions(
     current_student: User = Depends(get_current_student)
 ):
     """
-    [ÉTUDIANT] Récupère la liste de toutes les séances actuellement actives.
-    Permet à l'étudiant de voir les cours en cours auxquels il peut se connecter.
+    [ÉTUDIANT] Récupère la liste de toutes les séances actuellement actives
+    strictement restreintes à la classe de l'étudiant connecté.
     """
-    return crud.get_active_sessions(db=db)
+    if not current_student.class_id:
+        return []
+    active_sessions = crud.get_active_sessions(db=db, class_id=current_student.class_id)
+    result = []
+    for s in active_sessions:
+        s_dict = schemas.SessionResponse.model_validate(s).model_dump()
+        s_dict["course_title"] = s.course.title if s.course else None
+        s_dict["teacher_name"] = s.teacher.full_name if s.teacher else None
+        result.append(schemas.SessionResponse(**s_dict))
+    return result
 
 
 @router.post("/{session_id}/join")
 async def join_session(
     session_id: UUID,
+    request: Request,
     file: UploadFile = File(..., description="Capture d'image webcam de l'étudiant"),
     db: Session = Depends(get_db),
     current_student: User = Depends(get_current_student)
 ):
     """
-    [ÉTUDIANT] Permet à un étudiant de rejoindre une séance active en validant son identité.
-    
-    Processus :
-    1. Vérifie si la séance existe et est active.
-    2. Vérifie le consentement RGPD.
-    3. Récupère l'empreinte faciale enregistrée de l'étudiant et la déchiffre (AES-256).
-    4. Extrait l'empreinte faciale de l'image webcam (InsightFace).
-    5. Compare les deux empreintes (similarité cosinus).
-    6. Si le score est >= 0.50, l'étudiant est enregistré comme présent.
+    [ÉTUDIANT] Rejoint une séance active par reconnaissance faciale.
+    Rate limit : 10 tentatives / minute par IP (protection contre les attaques par replay).
     """
     import time
     start_time = time.perf_counter()
+
+    # Rate limiting — 10 tentatives/minute par IP
+    try:
+        _get_limiter().hit("10 per minute", request)
+    except Exception:
+        pass
 
     # 1. Vérifier si la séance existe et est active
     db_session = db.query(SessionModel).filter(SessionModel.id == session_id).first()
@@ -332,6 +373,14 @@ async def join_session(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cette séance n'est pas active. Vous ne pouvez pas la rejoindre."
         )
+
+    # Vérification stricte d'appartenance à la classe du cours
+    if db_session.course and current_student.class_id:
+        if db_session.course.class_id != current_student.class_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Accès interdit : vous n'êtes pas inscrit dans la classe de ce cours."
+            )
 
     # 2. Vérifier le consentement RGPD
     if not current_student.consent_given:

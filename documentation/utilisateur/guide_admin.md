@@ -173,3 +173,15 @@ Pour configurer une nouvelle promotion, suivre cet ordre :
 Les utilisateurs peuvent réinitialiser leur mot de passe eux-mêmes via **"Mot de passe oublié ?"** sur la page de connexion.
 
 Si le service email n'est pas configuré, le lien de réinitialisation s'affiche dans la console du Terminal 2 (backend). L'administrateur peut communiquer ce lien manuellement à l'utilisateur.
+
+
+---
+
+### 5. Gestion des Réclamations Administratives
+
+1. **Supervision Globale :**
+   - Accédez à toutes les réclamations du système émises par les enseignants et les étudiants.
+2. **Réclamations Ciblées :**
+   - Envoyez des communications ciblées aux enseignants ou aux étudiants avec sélection nominative et traçabilité de résolution.
+3. **Import CSV Sécurisé :**
+   - Importez massivement les comptes étudiants avec validation de format automatique (limite 2 MB).

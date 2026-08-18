@@ -4,7 +4,7 @@ import {
   KeyRound, Settings2, LogOut, X, Activity, User,
   ChevronDown, ChevronRight, FolderOpen, BookOpen, Play,
   PlusCircle, Loader2, ScanFace, Sparkles, GraduationCap,
-  Wifi, Users, BookMarked, ShieldCheck
+  Wifi, Users, BookMarked, ShieldCheck, Bell, FileQuestion
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
@@ -17,10 +17,6 @@ const COMMON_LINKS = [
 
 const TEACHER_BOTTOM_LINKS = [];
 
-const STUDENT_BOTTOM_LINKS = [
-  { to: "/engagement", label: "Mon engagement", icon: Activity },
-  { to: "/espace-etudiant", label: "Présence & RGPD", icon: ScanFace },
-];
 
 // ─── Badge LIVE animé ─────────────────────────────────────────────────────────
 function LiveBadge() {
@@ -234,9 +230,13 @@ function StudentCoursesNav({ isCollapsed, onClose }) {
       setCourses(coursesData || []);
     } catch { /* silencieux */ }
     finally { setLoading(false); }
-  }, [token]);
+  }, [token]); // token dans les dépendances
 
-  useEffect(() => { loadData(); const id = setInterval(loadData, 15000); return () => clearInterval(id); }, [loadData]);
+  useEffect(() => {
+    loadData();
+    const id = setInterval(loadData, 3000);
+    return () => clearInterval(id);
+  }, [loadData]);
 
   if (isCollapsed) return null;
 
@@ -292,7 +292,21 @@ function StudentCoursesNav({ isCollapsed, onClose }) {
 // ─── Sidebar principale ───────────────────────────────────────────────────────
 
 export default function Sidebar({ open, onClose, isCollapsed }) {
-  const { user, logout } = useAuth();
+  const { user, logout, token } = useAuth();
+  const [unreadNotifs, setUnreadNotifs] = useState(0);
+
+  useEffect(() => {
+    if (!token) return;
+    const checkNotifs = async () => {
+      try {
+        const data = await api.getNotifications(token, 10);
+        if (data) setUnreadNotifs(data.unread_count || 0);
+      } catch { /* silencieux */ }
+    };
+    checkNotifs();
+    const interval = setInterval(checkNotifs, 2500);
+    return () => clearInterval(interval);
+  }, [token]);
   const isTeacher = user?.role === "teacher";
 
   return (
@@ -348,6 +362,31 @@ export default function Sidebar({ open, onClose, isCollapsed }) {
             to="/profil"
             label="Profil"
             icon={User}
+            isCollapsed={isCollapsed}
+            onClick={onClose}
+          />
+
+          {/* Notifications */}
+          <NavItem
+            to="/notifications"
+            label="Notifications"
+            icon={Bell}
+            isCollapsed={isCollapsed}
+            onClick={onClose}
+            badge={
+              unreadNotifs > 0 ? (
+                <span className="ml-auto px-1.5 py-0.5 text-[10px] font-black rounded-full bg-primary text-white animate-pulse">
+                  {unreadNotifs}
+                </span>
+              ) : null
+            }
+          />
+
+          {/* Réclamations */}
+          <NavItem
+            to="/reclamations"
+            label="Réclamations"
+            icon={FileQuestion}
             isCollapsed={isCollapsed}
             onClick={onClose}
           />

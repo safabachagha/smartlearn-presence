@@ -49,11 +49,12 @@ class EngagementRecordResponse(BaseModel):
     """Réponse après analyse et enregistrement d'une frame d'engagement."""
     success: bool = True
     log_id: str
-    engagement_score: float
-    is_attentive: bool
-    alert_triggered: bool
+    engagement_score: Optional[float] = None
+    is_attentive: bool                = True
+    alert_triggered: bool             = False
     alert_message: Optional[str]      = None
     consent_refused: bool             = False
+    service_down: bool                = False
 
     presence_score: Optional[float]   = None
     gaze_score: Optional[float]       = None

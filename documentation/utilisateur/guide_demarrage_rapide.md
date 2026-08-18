@@ -58,8 +58,12 @@ Détail complet → [Guide Enseignant](./guide_enseignant.md)
 | 1 | Se connecter | Page de connexion |
 | 2 | Accorder le consentement RGPD | Espace étudiant → onglet **"Empreinte faciale & RGPD"** |
 | 3 | Enrôler son visage (une seule fois) | Même onglet → section "Enrôlement" |
-| 4 | Rejoindre un cours actif (point rouge dans la sidebar) | Espace étudiant → onglet **"Rejoindre un cours"** |
-| 5 | Consulter résumé, quiz et son engagement | Sidebar → Mes Cours → séance terminée |
+| 4 | Rejoindre un cours actif (point rouge dans la sidebar) | Espace étudiant → Mes Cours → **"Accéder"** |
+| 5 | **Valider sa présence par scan facial** (obligatoire en début de séance) | Page de la séance → bouton **"Valider ma présence"** |
+| 6 | Suivre le cours en direct avec la webcam IA active | Page de la séance → flux en direct automatique |
+| 7 | Consulter résumé, passer le quiz (10 questions) et télécharger le support | Sidebar → Mes Cours → séance terminée |
+
+> ⚠️ **Important :** Sans validation de présence par scan facial, l'accès au cours en direct est bloqué. En cas de problème de caméra, déposez une **Réclamation** ou demandez un pointage manuel à votre enseignant.
 
 Détail complet → [Guide Étudiant](./guide_etudiant.md)
 
@@ -72,6 +76,8 @@ Détail complet → [Guide Étudiant](./guide_etudiant.md)
 | Admin | `admin@esprit.tn` | `admin123` |
 | Enseignant | À créer via l'espace Admin | — |
 | Étudiant | À créer via import CSV ou espace Admin | — |
+
+> 📌 En cas de panne ou d'imprévu : consulter le [Guide Pannes & Recours](./guide_pannes_et_recours.md)
 
 ---
 

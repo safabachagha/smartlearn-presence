@@ -221,3 +221,23 @@ Aller dans **Profil** (icône utilisateur dans la topbar ou la sidebar).
 ### Paramètres de configuration
 
 Aller dans **Configuration** (`/configuration`) pour ajuster les seuils et paramètres de l'application (selon les droits accordés).
+
+
+---
+
+### 6. Fonctionnalités Récentes du Tableau de Bord
+
+1. **Indicateurs de Flux & Badges en Direct :**
+   - 🟢 **En direct :** L'étudiant est actif devant sa caméra (mesure reçue il y a $\le 30\text{s}$).
+   - ⚠️ **Caméra coupée :** L'étudiant a fermé son flux ou perdu sa connexion depuis $> 45\text{s}$.
+   - ✓ **Présent :** Présence validée (séance terminée).
+   - ✗ **Absent :** Étudiant non validé.
+2. **Pointage Manuel Instantané :**
+   - Si un étudiant a un problème de caméra, cliquez sur **`+ Pointer`** à côté de son nom pour valider sa présence avec traçabilité.
+3. **Génération & Publication des Ressources de Cours :**
+   - **Génération du Quiz :** Crée automatiquement **10 questions QCM** basées sur votre support.
+   - **Publication ciblée :** Choisissez indépendamment de publier le Résumé IA, le Quiz ou le Support pour la classe.
+4. **Suivi des Quiz en Direct :**
+   - Consultez la liste des soumissions des étudiants en temps réel avec leurs scores et leurs classements.
+5. **Gestion des Réclamations :**
+   - Accédez à l'onglet **« Réclamations »** pour traiter les demandes des étudiants et soumettre vos propres signalements à l'administration.

@@ -260,3 +260,19 @@ Le cours n'est jamais bloqué par une défaillance technique.
 | `AI_ENGINE_URL` | Non | URL du microservice AI Engine (défaut : `http://localhost:8001`) |
 
 Si `YOLO_MODEL_PATH` pointe vers un fichier absent, le système tente un téléchargement automatique depuis Hugging Face. En cas d'échec, il bascule sur le modèle généraliste `yolov8n.pt` d'Ultralytics.
+
+
+---
+
+### 6. Pointage Manuel & Snapshots de Validation
+
+1. **Sauvegarde des Snapshots de Pointage :**
+   - Lors de la validation par scan facial, l'image vérifiée est enregistrée dans le système de fichiers (`/data/faces/{attendance_id}.jpg`) et son URL est liée à l'enregistrement `Attendance.snapshot_url`.
+2. **Pointage Manuel Sécurisé (Caméra HS / Problème Matériel) :**
+   - En cas d'impossibilité technique pour l'étudiant d'activer sa webcam, l'enseignant peut valider la présence directement depuis son tableau de bord (`POST /sessions/{id}/manual-attend`).
+   - Le pointage manuel est tracé de manière transparente : `recognition_score = None`, `isManual = True`.
+3. **Affichage Dynamique des Avatars dans la Classe :**
+   - Les étudiants validés par reconnaissance faciale affichent leur photo réelle capturée lors du scan.
+   - Les étudiants pointés manuellement conservent leur pastille d'initiale alphabétique colorée distinctive.
+4. **Reconnexion sans Re-Scan :**
+   - Si un étudiant déjà pointé perd sa connexion et revient, sa présence reste validée (`alreadyValidated = true`). La webcam d'engagement redémarre automatiquement sans exiger un nouveau scan biométrique.

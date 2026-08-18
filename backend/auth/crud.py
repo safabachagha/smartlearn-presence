@@ -111,6 +111,7 @@ def update_user(db: Session, user: User, update_data: dict) -> User:
 def set_password_reset_token(db: Session, user: User, token: str) -> User:
     """
     Assigne un jeton temporaire de réinitialisation de mot de passe à l'utilisateur.
+    Le jeton expire automatiquement après 30 minutes.
 
     Args:
         db (Session): Session de base de données SQLAlchemy.
@@ -120,7 +121,9 @@ def set_password_reset_token(db: Session, user: User, token: str) -> User:
     Returns:
         User: Utilisateur mis à jour avec son jeton de réinitialisation.
     """
+    from datetime import datetime, timedelta
     user.reset_token = token
+    user.reset_token_expires_at = datetime.utcnow() + timedelta(minutes=30)
     db.commit()
     db.refresh(user)
     return user
@@ -128,15 +131,28 @@ def set_password_reset_token(db: Session, user: User, token: str) -> User:
 def get_user_by_reset_token(db: Session, token: str) -> User:
     """
     Récupère un utilisateur en base de données via son jeton temporaire de réinitialisation.
+    Vérifie également que le jeton n'est pas expiré (validité 30 minutes).
 
     Args:
         db (Session): Session de base de données SQLAlchemy.
         token (str): Jeton temporaire de réinitialisation.
 
     Returns:
-        User: Utilisateur correspondant si le jeton existe, sinon None.
+        User: Utilisateur correspondant si le jeton existe et est valide, sinon None.
     """
-    return db.query(User).filter(User.reset_token == token).first()
+    from datetime import datetime
+    user = db.query(User).filter(User.reset_token == token).first()
+    if user is None:
+        return None
+    # Vérifier l'expiration si le champ existe (compatibilité avec les anciens enregistrements)
+    if user.reset_token_expires_at is not None:
+        if datetime.utcnow() > user.reset_token_expires_at:
+            # Token expiré : le nettoyer automatiquement
+            user.reset_token = None
+            user.reset_token_expires_at = None
+            db.commit()
+            return None
+    return user
 
 def reset_password(db: Session, user: User, new_password: str) -> User:
     """
@@ -153,6 +169,7 @@ def reset_password(db: Session, user: User, new_password: str) -> User:
     """
     user.hashed_password = hash_password(new_password)
     user.reset_token = None
+    user.reset_token_expires_at = None
     db.commit()
     db.refresh(user)
     return user

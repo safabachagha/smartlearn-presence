@@ -141,3 +141,15 @@ Cliquer sur l'icône en haut à droite dans la topbar pour basculer entre mode c
 
 **La sidebar occupe trop d'espace. Comment la réduire ?**
 Cliquer sur la flèche (`<`) visible sur le bord droit de la sidebar pour la réduire. Elle affiche uniquement les icônes. Cliquer à nouveau pour la déplier.
+
+
+---
+
+### 26. Que se passe-t-il si la caméra d'un étudiant est en panne ?
+L'enseignant peut valider sa présence manuellement d'un simple clic sur le bouton **`+ Pointer`** dans son tableau de bord. L'étudiant peut également soumettre une réclamation officielle dans l'onglet **« Réclamations »**.
+
+### 27. Combien de questions contient le Quiz QCM généré par l'IA ?
+Chaque Quiz généré à partir du support de cours contient **exactement 10 questions QCM** à choix multiples avec 4 options et une explication pédagogique en français.
+
+### 28. Que se passe-t-il si ma connexion Wi-Fi coupe pendant le cours ?
+Votre navigateur se reconnecte automatiquement en arrière-plan dès que le réseau revient. Votre présence reste comptabilisée et vous n'avez **pas besoin de refaire le scan facial**.

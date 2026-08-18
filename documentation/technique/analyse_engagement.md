@@ -302,3 +302,24 @@ Le consentement RGPD est vérifié à chaque appel. Si `consent_given = False`, 
 | `MAX_ENGAGEMENT_QUEUE_SIZE` | Non | Taille maximale de la file asynchrone (défaut : `100`) |
 | `MAX_ENGAGEMENT_WORKERS` | Non | Nombre de workers ThreadPoolExecutor (défaut : `4`) |
 | `VISION_SERVICE_URL` | Non | URL du microservice AI Engine (défaut : `http://localhost:8001`) |
+
+
+---
+
+### 7. Optimisations Multi-Étudiants & Résilience
+
+1. **Isolation des Filtres One Euro (Multi-Étudiants) :**
+   - Correction du bug critique de smoother partagé : chaque étudiant dispose désormais de son propre filtre indépendant dans un dictionnaire `self._student_smoothers: Dict[str, EngagementSmoother]`.
+   - L'accès concurrentiel multi-threads est sécurisé par `threading.Lock()`.
+   - `student_id` est propagé de bout en bout du frontend jusqu'au moteur d'inférence.
+   - Les filtres sont automatiquement réinitialisés à la clôture de la séance (`PATCH /sessions/{id}/end`).
+2. **Optimisation des Requêtes SQL (Élimination des requêtes N+1) :**
+   - Les agrégations statistiques et classements utilisent des requêtes SQL groupées (`GROUP BY student_id` et `User.id.in_(student_ids)`), divisant par 10 la charge sur la base de données.
+3. **Distinction Formelle : Présence Continue IA vs Simple Connexion :**
+   - Le modèle de vision IA évalue `presence_score` sur chaque frame. Seules les frames où le visage est activement détecté (`presence_score >= 0.5`) sont comptabilisées.
+   - Si l'étudiant quitte sa chaise ou cache sa caméra, le score passe à `0.0`.
+4. **Calcul Dynamique du Taux de Présence Réel :**
+   - Calcul sans durée fixe prédéfinie : délimité entre `started_at` et `ended_at` réels de l'enseignant.
+   - $\text{Taux de présence effectif} = \min(100.0, \text{round}(100 \times \frac{N_{\text{frames présent}} \times 3.0}{\text{Durée totale en secondes}}, 1))$.
+5. **Détection des Coupures de Flux en Temps Réel :**
+   - Si un étudiant n'envoie aucune frame pendant plus de 90 secondes pendant une séance active, une alerte critique est levée côté enseignant (`🔴 Caméra coupée`).

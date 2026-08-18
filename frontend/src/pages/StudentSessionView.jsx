@@ -1,6 +1,8 @@
+import EngagementWebcamTracker from "../components/EngagementWebcamTracker";
 import { useEffect, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
+  Download, ScanFace,
   FileText, HelpCircle, Activity, CheckCircle2, AlertCircle,
   Eye, Smile, ArrowLeft, Loader2, BookOpen, Clock,
   ChevronDown, ChevronUp, TrendingUp, RefreshCcw,
@@ -117,6 +119,7 @@ export default function StudentSessionView() {
 
   const [sessionDetail, setSessionDetail] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [showCourseViewer, setShowCourseViewer] = useState(false);
 
   // Quiz state
   const [quizQuestions, setQuizQuestions] = useState([]);
@@ -126,9 +129,9 @@ export default function StudentSessionView() {
   const [quizRank, setQuizRank] = useState(null);
   const [submittingQuiz, setSubmittingQuiz] = useState(false);
 
-  const loadDetail = useCallback(async () => {
+  const loadDetail = useCallback(async (isInitial = false) => {
     if (!sessionId) return;
-    setLoading(true);
+    if (isInitial) setLoading(true);
     try {
       const data = await api.studentSessionDetail(sessionId, token);
       setSessionDetail(data);
@@ -137,6 +140,8 @@ export default function StudentSessionView() {
           const parsed = typeof data.quiz === "string" ? JSON.parse(data.quiz) : data.quiz;
           setQuizQuestions(Array.isArray(parsed) ? parsed : (parsed.questions || []));
         } catch { setQuizQuestions([]); }
+      } else if (!data?.has_quiz) {
+        setQuizQuestions([]);
       }
       // Vérifier si déjà soumis
       if (data?.has_quiz) {
@@ -150,13 +155,19 @@ export default function StudentSessionView() {
         } catch { /* silencieux */ }
       }
     } catch (err) {
-      toast.error(err.message || "Erreur de chargement.");
+      if (isInitial) toast.error(err.message || "Erreur de chargement.");
     } finally {
-      setLoading(false);
+      if (isInitial) setLoading(false);
     }
   }, [sessionId, token, toast]);
 
-  useEffect(() => { loadDetail(); }, [loadDetail]);
+  useEffect(() => {
+    loadDetail(true);
+    const interval = setInterval(() => {
+      loadDetail(false);
+    }, 2000);
+    return () => clearInterval(interval);
+  }, [loadDetail]);
 
   const handleSelectAnswer = (qIdx, oIdx) => {
     if (quizSubmitted) return;
@@ -251,14 +262,111 @@ export default function StudentSessionView() {
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-white/40 via-white/20 to-white/40 rounded-b-2xl" />
         </div>
 
-        {/* Support de cours publié */}
-        {pdf_filename && (
-          <div className="flex items-center gap-3 bg-indigo-50 border border-indigo-200 rounded-2xl px-5 py-3.5">
-            <FileText size={16} className="text-indigo-600 shrink-0" />
-            <div>
-              <p className="text-xs font-bold text-indigo-800">Support de cours disponible</p>
-              <p className="text-[11px] text-indigo-600">📎 {pdf_filename}</p>
+        {/* ── CAS 1 : Pas d'empreinte faciale ou pas de consentement RGPD ── */}
+        {sessionDetail.status === "active" && (!sessionDetail.has_face_registered || !sessionDetail.has_rgpd_consent) && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-6 shadow-sm flex flex-col items-center text-center gap-4">
+            <div className="w-14 h-14 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 shadow-inner">
+              <ScanFace size={30} />
             </div>
+            <div>
+              <h3 className="text-base font-extrabold text-amber-950">Empreinte faciale & Consentement requis</h3>
+              <p className="text-xs text-amber-800/80 mt-1.5 max-w-md">
+                Pour pouvoir assister à cette séance en direct et valider votre présence, vous devez préalablement enregistrer votre visage et accepter les conditions RGPD.
+              </p>
+            </div>
+            <Link
+              to="/espace-etudiant"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-all shadow-sm"
+            >
+              <ScanFace size={15} /> Configurer mon empreinte biométrique
+            </Link>
+          </div>
+        )}
+
+        {/* ── CAS 2 : Empreinte OK mais présence NON encore validée pour cette séance ── */}
+        {sessionDetail.status === "active" && sessionDetail.has_face_registered && sessionDetail.has_rgpd_consent && !sessionDetail.is_presence_validated && (
+          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-6 shadow-sm flex flex-col items-center text-center gap-4">
+            <div className="w-14 h-14 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 shadow-inner">
+              <ScanFace size={30} />
+            </div>
+            <div>
+              <h3 className="text-base font-extrabold text-blue-950">Validation de présence requise</h3>
+              <p className="text-xs text-blue-800/80 mt-1.5 max-w-md">
+                Cette séance est actuellement en direct. Vous devez valider votre identité par reconnaissance faciale avant d'activer le suivi en direct et d'accéder au cours.
+              </p>
+            </div>
+            <Link
+              to="/espace-etudiant"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-white text-xs font-bold transition-all shadow-sm"
+            >
+              <ScanFace size={15} /> 📸 Valider ma présence par reconnaissance faciale
+            </Link>
+          </div>
+        )}
+
+        {/* ── CAS 3 : Présence validée avec succès → Webcam IA active ── */}
+        {sessionDetail.status === "active" && sessionDetail.is_presence_validated && (
+          <div className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="relative flex h-3 w-3">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    Suivi d'engagement en direct · Webcam IA active
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Votre attention et présence sont analysées en temps réel par l'IA pendant la séance.
+                  </p>
+                </div>
+              </div>
+              <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 animate-pulse">
+                ● En direct
+              </span>
+            </div>
+
+            <EngagementWebcamTracker
+              key={sessionId}
+              sessionId={sessionId}
+              token={token}
+              onHistoryChange={() => {}}
+            />
+          </div>
+        )}
+
+        {/* Support de cours publié — Téléchargement direct avec flèche */}
+        {pdf_filename && (
+          <div className="flex items-center justify-between gap-3 bg-indigo-50 border border-indigo-200 rounded-2xl px-5 py-3.5 shadow-sm">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                <FileText size={18} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-indigo-950">Support de cours</p>
+                <p className="text-[11px] text-indigo-600 font-medium truncate">📎 {pdf_filename}</p>
+              </div>
+            </div>
+            <button
+              onClick={async () => {
+                try {
+                  const { objectUrl } = await api.downloadCourseBlob(sessionId, token);
+                  const a = document.createElement("a");
+                  a.href = objectUrl;
+                  a.download = pdf_filename || "support_cours";
+                  a.click();
+                  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+                } catch (err) {
+                  toast.error(err.message || "Erreur lors du téléchargement.");
+                }
+              }}
+              title="Télécharger le support de cours"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm shrink-0"
+            >
+              <Download size={15} />
+              <span>Télécharger</span>
+            </button>
           </div>
         )}
 
@@ -366,9 +474,10 @@ export default function StudentSessionView() {
           )
         )}
 
-        {/* Mon engagement — collapsible, données personnelles uniquement */}
-        <CollapsibleSection title="Mon engagement" icon={Activity}
-          iconColor="text-emerald-600" defaultOpen={false}>
+        {/* Mon engagement — affiché UNIQUEMENT lorsque la séance est terminée (bilan global) */}
+        {sessionDetail.status !== "active" && (
+          <CollapsibleSection title="Bilan d'engagement de la séance" icon={Activity}
+            iconColor="text-emerald-600" defaultOpen={true}>
           <div className="pt-4">
             {!my_engagement ? (
               <p className="text-xs text-slate-400 py-4 text-center">
@@ -391,6 +500,11 @@ export default function StudentSessionView() {
                   <div className="rounded-xl border border-indigo-100 bg-indigo-50/30 p-3 flex flex-col">
                     <span className="text-[10px] uppercase font-bold text-slate-400 mb-1">Présence</span>
                     <p className="text-xl font-black text-indigo-600">{my_engagement.presence_rate}%</p>
+                    {my_engagement.present_minutes && my_engagement.total_minutes && (
+                      <span className="text-[10px] font-semibold text-indigo-950/70 mt-0.5">
+                        {my_engagement.present_minutes} min / {my_engagement.total_minutes} min
+                      </span>
+                    )}
                   </div>
                   <div className="rounded-xl border border-sky-100 bg-sky-50/30 p-3 flex flex-col">
                     <span className="text-[10px] uppercase font-bold text-slate-400 mb-1 flex items-center gap-1"><Eye size={10} /> Regard</span>
@@ -452,6 +566,7 @@ export default function StudentSessionView() {
             )}
           </div>
         </CollapsibleSection>
+        )}
 
       </div>
     </Layout>

@@ -88,17 +88,18 @@ export default function AdminDashboard() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [statsData, classesData, teachersData, usersData, coursesData] = await Promise.all([
+      const [statsData, classesData, teachersRes, usersRes, coursesData] = await Promise.all([
         api.getAdminStats(token).catch(() => null),
         api.getClasses(token).catch(() => []),
-        api.getAdminUsers("teacher", "", token).catch(() => []),
-        api.getAdminUsers("", "", token).catch(() => []),
+        api.getAdminUsers("teacher", "", token, 1, 200).catch(() => ({ items: [] })),
+        api.getAdminUsers("", "", token, 1, 200).catch(() => ({ items: [] })),
         api.getCourses(null, token).catch(() => []),
       ]);
       setStats(statsData);
       setClasses(classesData || []);
-      setTeachers(teachersData || []);
-      setUsers(usersData || []);
+      // getAdminUsers retourne maintenant { items, total, ... }
+      setTeachers(teachersRes?.items || teachersRes || []);
+      setUsers(usersRes?.items || usersRes || []);
       setCourses(coursesData || []);
     } catch {
       toast.error("Erreur de chargement des données d'administration.");

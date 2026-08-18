@@ -205,18 +205,41 @@ def get_session_engagement_stats(db: Session, session_id: UUID) -> Dict[str, Any
         EngagementAlert.resolved_at.is_(None)
     ).count()
 
-    # Scores par étudiant pour le classement frontend
+    # Scores par étudiant — agrégation en mémoire (évite N+1 queries)
     student_map: Dict[str, list] = {}
     for r in records:
         sid = str(r.student_id)
         student_map.setdefault(sid, []).append(r.engagement_score)
 
+    # Charger tous les utilisateurs concernés en UNE SEULE requête
+    student_ids = list(student_map.keys())
+    users_in_session = db.query(User).filter(User.id.in_(student_ids)).all()
+    user_name_map = {str(u.id): u.full_name for u in users_in_session}
+
+    session_obj = db.query(SessionModel).filter(SessionModel.id == session_id).first()
+    now = datetime.utcnow()
+
+    # Dernière mesure par étudiant pour déterminer s'il est en direct
+    latest_rec_map: Dict[str, datetime] = {}
+    for r in records:
+        sid = str(r.student_id)
+        if sid not in latest_rec_map or r.recorded_at > latest_rec_map[sid]:
+            latest_rec_map[sid] = r.recorded_at
+
     student_scores = []
     for sid, scores in student_map.items():
-        user_obj = db.query(User).filter(User.id == sid).first()
-        name = user_obj.full_name if user_obj else f"Étudiant {sid[:4]}"
+        name = user_name_map.get(sid, f"Étudiant {sid[:4]}")
         avg = round(sum(scores) / len(scores), 1)
-        student_scores.append({"student_id": sid, "name": name, "score": avg})
+        last_t = latest_rec_map.get(sid)
+        diff_sec = (now - last_t).total_seconds() if last_t else 9999
+        is_streaming = (diff_sec <= 45) if (session_obj and session_obj.status == "active") else False
+        student_scores.append({
+            "student_id": sid,
+            "name": name,
+            "score": avg,
+            "is_streaming": is_streaming,
+            "last_seen_seconds": int(diff_sec),
+        })
     student_scores.sort(key=lambda x: x["score"], reverse=True)
 
     return {
@@ -270,13 +293,21 @@ def get_session_alerts(db: Session, session_id: UUID) -> List[Dict[str, Any]]:
         EngagementAlert.session_id == session_id
     ).order_by(EngagementAlert.triggered_at.desc()).all()
 
+    if not alerts:
+        return []
+
+    # Charger tous les utilisateurs concernés en UNE SEULE requête (évite N+1)
+    student_ids = list({str(a.student_id) for a in alerts if a.student_id})
+    users_map: Dict[str, str] = {}
+    if student_ids:
+        users_in_alerts = db.query(User).filter(User.id.in_(student_ids)).all()
+        users_map = {str(u.id): u.full_name for u in users_in_alerts}
+
     results = []
     for a in alerts:
         student_name = "Groupe"
         if a.student_id:
-            student_obj = db.query(User).filter(User.id == a.student_id).first()
-            if student_obj:
-                student_name = getattr(student_obj, "full_name", "Étudiant")
+            student_name = users_map.get(str(a.student_id), "Étudiant")
 
         level_str = getattr(a, "alert_level", "WARNING") or "WARNING"
         results.append({
@@ -290,21 +321,65 @@ def get_session_alerts(db: Session, session_id: UUID) -> List[Dict[str, Any]]:
             "triggered_at":     a.triggered_at.isoformat(),
             "resolved_at":      a.resolved_at.isoformat() if a.resolved_at else None,
             "is_active":        a.resolved_at is None,
-            "message": f"⚠️ Alerte {level_str} : score moyen EWMA {a.engagement_score:.1f}% sur {ALERT_WINDOW_MINUTES} min",
+            "message": f"⚠️ Alerte {level_str} : baisse d'attention détectée (EWMA {a.engagement_score:.1f}%)",
         })
+
+    # ── Détection dynamique des coupures de flux vidéo en direct (session active) ──
+    from backend.models.attendance import Attendance
+    session_obj = db.query(SessionModel).filter(SessionModel.id == session_id).first()
+    if session_obj and session_obj.status == "active":
+        now = datetime.utcnow()
+        attendances = db.query(Attendance).filter(Attendance.session_id == session_id).all()
+        for att in attendances:
+            if not att.student_id:
+                continue
+            last_rec = (
+                db.query(EngagementRecord)
+                .filter(
+                    EngagementRecord.session_id == session_id,
+                    EngagementRecord.student_id == att.student_id
+                )
+                .order_by(EngagementRecord.recorded_at.desc())
+                .first()
+            )
+            if last_rec:
+                inactive_sec = (now - last_rec.recorded_at).total_seconds()
+                if inactive_sec > 90:
+                    st_name = att.student.full_name if att.student else "Étudiant"
+                    min_inactive = max(1, int(inactive_sec // 60))
+                    results.insert(0, {
+                        "id": f"stream_disc_{att.student_id}",
+                        "session_id": str(session_id),
+                        "student_id": str(att.student_id),
+                        "student_name": st_name,
+                        "engagement_score": last_rec.engagement_score or 0.0,
+                        "alert_level": "CRITICAL",
+                        "average_score": last_rec.engagement_score or 0.0,
+                        "triggered_at": last_rec.recorded_at.isoformat(),
+                        "resolved_at": None,
+                        "is_active": True,
+                        "message": f"🔴 {st_name} : Flux vidéo interrompu / Caméra inactive depuis {min_inactive} min",
+                    })
+
     return results
 
 
-def get_student_engagement_summary(db: Session, student_id: UUID) -> Dict[str, Any]:
+def get_student_engagement_summary(db: Session, student_id: UUID, session_id: Optional[UUID] = None) -> Dict[str, Any]:
     """
     Retourne la synthèse d'engagement V3 pour un étudiant connecté.
     Format compatible avec le frontend EngagementPage (StudentView).
+    Calcule la moyenne sur TOUS les records (pas de limit) pour une fidélité maximale.
+    Les frames avec presence_score=0 (visage absent) sont exclues du calcul de score moyen.
+
+    Optimisation N+1 : le ranking est calculé via une requête SQL agrégée,
+    pas via une boucle Python avec une requête par étudiant.
     """
+    from sqlalchemy import func as sql_func
+
     records = (
         db.query(EngagementRecord)
         .filter(EngagementRecord.student_id == student_id)
-        .order_by(EngagementRecord.recorded_at.desc())
-        .limit(200)
+        .order_by(EngagementRecord.recorded_at.asc())
         .all()
     )
     if not records:
@@ -316,48 +391,101 @@ def get_student_engagement_summary(db: Session, student_id: UUID) -> Dict[str, A
             "history": [],
         }
 
-    total = len(records)
-    avg_eng = round(sum(r.engagement_score for r in records) / total, 1)
+    # Moyenne sur les frames avec présence effective
+    active_records = [r for r in records if (r.presence_score or 0.0) > 0.05 and (r.engagement_score or 0.0) > 0.0]
+    if active_records:
+        avg_eng = round(sum(r.engagement_score for r in active_records) / len(active_records), 1)
+    else:
+        avg_eng = round(sum(r.engagement_score or 0.0 for r in records) / len(records), 1)
 
-    # Historique par séance (regroupement par session_id, 6 dernières)
+    # Historique par séance (6 dernières)
     session_scores: Dict[str, list] = {}
-    for r in reversed(records):  # ordre chronologique
-        sid = f"S{str(r.session_id)[:4]}"
-        session_scores.setdefault(sid, []).append(r.engagement_score)
+    for r in records:
+        if (r.presence_score or 0.0) > 0.05 and (r.engagement_score or 0.0) > 0.0:
+            sid = f"S{str(r.session_id)[:4]}"
+            session_scores.setdefault(sid, []).append(r.engagement_score)
 
     history = [
         {"session": k, "score": round(sum(v) / len(v), 1)}
         for k, v in list(session_scores.items())[-6:]
+        if v
     ]
 
-    # Tendance : différence entre la dernière séance et l'avant-dernière
     trend_val = 0.0
     if len(history) >= 2:
         trend_val = round(history[-1]["score"] - history[-2]["score"], 1)
     trend_str = f"+{trend_val}" if trend_val >= 0 else str(trend_val)
 
-    # Classement parmi tous les étudiants ayant des enregistrements
-    all_students = (
-        db.query(EngagementRecord.student_id)
-        .distinct()
-        .all()
-    )
-    class_size = max(1, len(all_students))
+    current_user = db.query(User).filter(User.id == student_id).first()
 
-    # Rang : nombre d'étudiants avec une moyenne supérieure + 1
-    rank = 1
-    for (sid,) in all_students:
-        if sid == student_id:
-            continue
-        other_records = (
-            db.query(EngagementRecord)
-            .filter(EngagementRecord.student_id == sid)
+    if session_id:
+        # ── Ranking par session : UNE requête SQL agrégée ──────────────────
+        # Calcule la moyenne d'engagement de chaque étudiant ayant des records
+        # dans cette session — sans boucle Python sur les étudiants.
+        from backend.models.attendance import Attendance
+
+        avg_per_student = (
+            db.query(
+                EngagementRecord.student_id,
+                sql_func.avg(EngagementRecord.engagement_score).label("avg_score"),
+            )
+            .filter(EngagementRecord.session_id == session_id)
+            .group_by(EngagementRecord.student_id)
             .all()
         )
-        if other_records:
-            other_avg = sum(r.engagement_score for r in other_records) / len(other_records)
-            if other_avg > avg_eng:
+
+        # Compléter avec les étudiants présents mais sans frames d'engagement
+        attended_ids = {
+            str(a.student_id)
+            for a in db.query(Attendance.student_id)
+            .filter(Attendance.session_id == session_id)
+            .distinct()
+            .all()
+        }
+        student_avgs = {str(row.student_id): float(row.avg_score or 0.0) for row in avg_per_student}
+        for aid in attended_ids:
+            if aid not in student_avgs:
+                student_avgs[aid] = 0.0
+        if str(student_id) not in student_avgs:
+            student_avgs[str(student_id)] = avg_eng
+
+        class_size = max(1, len(student_avgs))
+        rank = 1 + sum(1 for score in student_avgs.values() if score > avg_eng and str(student_id) != list(student_avgs.keys())[list(student_avgs.values()).index(score)])
+
+        # Calcul propre du rang : compte les étudiants avec un meilleur score
+        rank = 1
+        for sid_key, other_avg in student_avgs.items():
+            if sid_key != str(student_id) and other_avg > avg_eng:
                 rank += 1
+
+    else:
+        # ── Ranking global dans la classe : UNE requête SQL agrégée ────────
+        class_id = current_user.class_id if current_user else None
+        student_filter = (
+            (User.role == "student") & (User.class_id == class_id)
+            if class_id else (User.role == "student")
+        )
+        class_student_ids = [
+            str(u.id) for u in db.query(User.id).filter(student_filter).all()
+        ]
+        class_size = max(1, len(class_student_ids))
+
+        if class_student_ids:
+            avg_per_student_global = (
+                db.query(
+                    EngagementRecord.student_id,
+                    sql_func.avg(EngagementRecord.engagement_score).label("avg_score"),
+                )
+                .filter(EngagementRecord.student_id.in_(class_student_ids))
+                .group_by(EngagementRecord.student_id)
+                .all()
+            )
+            rank = 1
+            for row in avg_per_student_global:
+                if str(row.student_id) != str(student_id) and float(row.avg_score or 0.0) > avg_eng:
+                    rank += 1
+        else:
+            rank = 1
 
     return {
         "average": avg_eng,
@@ -372,7 +500,12 @@ def get_class_engagement_summary(db: Session) -> Dict[str, Any]:
     """
     Retourne la synthèse globale d'engagement pour le tableau de bord enseignant.
     Format compatible avec le frontend EngagementPage (TeacherView).
+
+    Optimisation : le classement des étudiants est calculé via une requête SQL
+    agrégée unique (GROUP BY student_id) — pas de boucle N+1 sur les utilisateurs.
     """
+    from sqlalchemy import func as sql_func
+
     records = (
         db.query(EngagementRecord)
         .order_by(EngagementRecord.recorded_at.desc())
@@ -392,7 +525,7 @@ def get_class_engagement_summary(db: Session) -> Dict[str, Any]:
     avg_eng = round(sum(r.engagement_score for r in records) / total, 1)
     high_rate = round((sum(1 for r in records if r.engagement_score >= 50.0) / total) * 100.0, 1)
 
-    # Moyenne par séance (6 dernières) — regroupé par session_id
+    # Moyenne par séance (6 dernières) — agrégation en mémoire
     sessions_dict: Dict[str, list] = {}
     for r in reversed(records):
         sid = f"S{str(r.session_id)[:4]}"
@@ -403,18 +536,35 @@ def get_class_engagement_summary(db: Session) -> Dict[str, Any]:
         for k, v in list(sessions_dict.items())[-6:]
     ]
 
-    # Classement des étudiants avec vrais noms depuis la BDD
-    student_dict: Dict[UUID, list] = {}
-    for r in records:
-        student_dict.setdefault(r.student_id, []).append(r.engagement_score)
+    # ── Classement étudiants : UNE seule requête SQL agrégée ────────────────
+    # Remplace la boucle N+1 (une requête User par étudiant)
+    student_ids_in_records = list({r.student_id for r in records})
 
-    ranking = []
-    for sid, scores in student_dict.items():
-        user_obj = db.query(User).filter(User.id == sid).first()
-        name = user_obj.full_name if user_obj else f"Étudiant {str(sid)[:4]}"
-        avg = round(sum(scores) / len(scores), 1)
-        ranking.append({"name": name, "score": avg})
+    avg_per_student = (
+        db.query(
+            EngagementRecord.student_id,
+            sql_func.avg(EngagementRecord.engagement_score).label("avg_score"),
+        )
+        .filter(EngagementRecord.student_id.in_(student_ids_in_records))
+        .group_by(EngagementRecord.student_id)
+        .all()
+    )
 
+    # Charger les noms en UNE requête
+    users_map = {
+        str(u.id): u.full_name
+        for u in db.query(User.id, User.full_name)
+        .filter(User.id.in_(student_ids_in_records))
+        .all()
+    }
+
+    ranking = [
+        {
+            "name": users_map.get(str(row.student_id), f"Étudiant {str(row.student_id)[:4]}"),
+            "score": round(float(row.avg_score or 0.0), 1),
+        }
+        for row in avg_per_student
+    ]
     ranking.sort(key=lambda x: x["score"], reverse=True)
 
     # Niveau moyen approximé (0-3)

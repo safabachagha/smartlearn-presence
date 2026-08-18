@@ -280,13 +280,11 @@ function ForgotPasswordForm({ onBack }) {
     }
     setLoading(true);
     try {
-      const res = await api.forgotPassword(email);
-      toast.success("Demande acceptée ! En mode dev, vous êtes redirigé automatiquement.");
-      if (res?.dev_reset_link) {
-        window.location.href = res.dev_reset_link;
-      } else {
-        onBack();
-      }
+      await api.forgotPassword(email);
+      // Le backend ne retourne plus dev_reset_link dans la réponse (sécurité corrigée)
+      // Le token est loggué côté serveur uniquement si SMTP n'est pas configuré
+      toast.success("Si cette adresse existe, un lien de réinitialisation a été envoyé.");
+      onBack();
     } catch (err) {
       toast.error("Une erreur est survenue.");
     } finally {

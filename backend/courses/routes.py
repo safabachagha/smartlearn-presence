@@ -20,13 +20,14 @@ def list_courses(
 ):
     """
     [ENSEIGNANT / ADMIN] Récupère la liste des cours.
-    Si class_id est fourni, filtre par classe. Sinon retourne tous les cours de l'enseignant.
+    Optimisé : le compte de séances est calculé via SQL agrégé (évite N+1).
     """
+    from sqlalchemy import func as sql_func
+    from backend.models.session import Session as SessionModel
+
     if class_id:
         if current_teacher.role != "admin":
-            db_class = db.query(Class_).filter(
-                Class_.id == class_id
-            ).first()
+            db_class = db.query(Class_).filter(Class_.id == class_id).first()
             if not db_class:
                 raise HTTPException(status_code=404, detail="Classe introuvable.")
         courses = crud.get_courses_by_class(db=db, class_id=class_id)
@@ -36,10 +37,20 @@ def list_courses(
         else:
             courses = crud.get_teacher_all_courses(db=db, teacher_id=current_teacher.id)
 
-    result = []
-    for c in courses:
-        sessions = crud.get_course_sessions(db=db, course_id=c.id)
-        result.append(schemas.CourseResponse(
+    if not courses:
+        return []
+
+    # Compte des séances en UNE seule requête agrégée
+    course_ids = [c.id for c in courses]
+    session_counts = dict(
+        db.query(SessionModel.course_id, sql_func.count(SessionModel.id))
+        .filter(SessionModel.course_id.in_(course_ids))
+        .group_by(SessionModel.course_id)
+        .all()
+    )
+
+    return [
+        schemas.CourseResponse(
             id=c.id,
             title=c.title,
             description=c.description,
@@ -47,9 +58,10 @@ def list_courses(
             teacher_id=c.teacher_id,
             teacher_name=c.teacher.full_name if c.teacher else None,
             created_at=c.created_at,
-            session_count=len(sessions)
-        ))
-    return result
+            session_count=session_counts.get(c.id, 0),
+        )
+        for c in courses
+    ]
 
 
 @router.post("/", response_model=schemas.CourseResponse, status_code=status.HTTP_201_CREATED)

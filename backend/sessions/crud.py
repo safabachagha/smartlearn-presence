@@ -60,14 +60,25 @@ def end_session(db: Session, session_id: UUID, teacher_id: UUID) -> SessionModel
     db.refresh(db_session)
     return db_session
 
-def get_teacher_sessions(db: Session, teacher_id: UUID) -> list[SessionModel]:
+def get_teacher_sessions(db: Session, teacher_id: UUID, skip: int = 0, limit: int = 50) -> list[SessionModel]:
     """
-    Récupère l'historique de toutes les séances d'un enseignant, 
-    triées de la plus récente à la plus ancienne.
+    Récupère les séances d'un enseignant avec pagination.
+    skip  : offset (nombre d'éléments à sauter)
+    limit : taille de la page (max 200)
     """
-    return db.query(SessionModel).filter(
-        SessionModel.teacher_id == teacher_id
-    ).order_by(SessionModel.created_at.desc()).all()
+    return (
+        db.query(SessionModel)
+        .filter(SessionModel.teacher_id == teacher_id)
+        .order_by(SessionModel.created_at.desc())
+        .offset(skip)
+        .limit(min(limit, 200))
+        .all()
+    )
+
+
+def count_teacher_sessions(db: Session, teacher_id: UUID) -> int:
+    """Retourne le nombre total de séances d'un enseignant (pour la pagination frontend)."""
+    return db.query(SessionModel).filter(SessionModel.teacher_id == teacher_id).count()
 
 def get_session_by_id(db: Session, session_id: UUID) -> SessionModel | None:
     """
@@ -75,14 +86,16 @@ def get_session_by_id(db: Session, session_id: UUID) -> SessionModel | None:
     """
     return db.query(SessionModel).filter(SessionModel.id == session_id).first()
 
-def get_active_sessions(db: Session) -> list[SessionModel]:
+def get_active_sessions(db: Session, class_id: Optional[UUID] = None) -> list[SessionModel]:
     """
-    Récupère toutes les séances actuellement actives.
-    Utilisé par les étudiants pour voir les séances disponibles à rejoindre.
+    Récupère les séances actives accessibles à la classe de l'étudiant.
+    Si class_id est fourni, filtre strictement par les cours assignés à cette classe.
     """
-    return db.query(SessionModel).filter(
-        SessionModel.status == "active"
-    ).all()
+    query = db.query(SessionModel).filter(SessionModel.status == "active")
+    if class_id is not None:
+        from backend.models.course import Course
+        query = query.join(Course, SessionModel.course_id == Course.id).filter(Course.class_id == class_id)
+    return query.all()
 
 def update_session_pdf(
     db: Session,
@@ -108,3 +121,23 @@ def update_session_pdf(
     db.commit()
     db.refresh(db_session)
     return db_session
+
+
+def close_stale_sessions(db: Session, max_inactive_minutes: int = 120) -> int:
+    """
+    Ferme automatiquement les séances actives orphelines (ex: coupure électrique serveur).
+    Si started_at est antérieur à max_inactive_minutes et status='active'.
+    """
+    from datetime import timedelta
+    cutoff = datetime.utcnow() - timedelta(minutes=max_inactive_minutes)
+    stale = db.query(SessionModel).filter(
+        SessionModel.status == "active",
+        SessionModel.started_at < cutoff
+    ).all()
+    count = len(stale)
+    for s in stale:
+        s.status = "ended"
+        s.ended_at = datetime.utcnow()
+    if count > 0:
+        db.commit()
+    return count

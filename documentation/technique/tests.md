@@ -170,3 +170,40 @@ ENCRYPTION_KEY=dGVzdGtleXRlc3RrZXl0ZXN0a2V5dGVzdGtleXRlc3Q=
 | RAG | 14 tests | Extraction texte, chunking, retrieval, quiz JSON, RGPD, KB |
 
 Les modules **Sessions**, **Classes**, **Cours**, **Espace Étudiant**, **Admin** et **Quiz Submissions** ne disposent pas encore de tests automatisés — les tests d'intégration manuels via Swagger (`/docs`) sont recommandés pour ces modules.
+
+
+---
+
+## Nouveau Test d'Isolation (Multi-Étudiants) — `tests/test_engagement/test_pipeline.py`
+
+### Correction du Bug Smoother Partagé
+
+| Test | Description | Résultat attendu |
+|---|---|---|
+| `test_pipeline_smoother_isolation` | Vérifie que deux étudiants distincts utilisent des filtres One Euro indépendants | Les scores de `étudiant_A` et `étudiant_B` sont strictement indépendants — la modification d'un smoother n'affecte pas l'autre |
+| `test_reset_smoother_targeted` | Reset ciblé d'un étudiant précis (`student_id`) | Seul le filtre de cet étudiant est réinitialisé ; les autres restent intacts |
+| `test_reset_smoother_global` | Reset global de tous les smoothers en fin de séance | Tous les filtres retournent à leur état initial |
+
+**Contexte :** Ce test fait suite à la correction du bug critique où un unique `self._smoother` global était partagé entre tous les étudiants, contaminant les calculs d'engagement d'un étudiant par les frames de précédence d'un autre.
+
+---
+
+## `tests/conftest.py`
+
+Fichier de configuration pytest global ajouté pour :
+- Définir les fixtures communes à tous les modules de tests (base de données SQLite en mémoire, client HTTP FastAPI, token JWT de test).
+- Pré-configurer les variables d'environnement de test (`ENCRYPTION_KEY`, `SECRET_KEY`, `CHROMA_DB_DIR`).
+- Éviter toute dépendance à un serveur PostgreSQL ou ChromaDB réel pendant l'exécution automatisée.
+
+---
+
+## Couverture mise à jour
+
+| Module | Tests | Couverture principale |
+|---|---|---|
+| Auth | 7 tests | Inscription, connexion, JWT, changement MDP |
+| Vision | 6 tests | Pipeline YOLO→ArcFace, similarité cosinus, latence |
+| Engagement | **12 tests** | Gaussienne regard, One Euro Filter, Formule CDC, alertes, **isolation smoother multi-étudiants, reset ciblé/global** |
+| RAG | 14 tests | Extraction texte, chunking, retrieval, quiz JSON, RGPD, KB |
+
+Les modules **Sessions**, **Classes**, **Cours**, **Notifications**, **Claims**, **Espace Étudiant**, **Admin** et **Quiz Submissions** nécessitent des tests d'intégration manuels via Swagger (`/docs`).

@@ -122,8 +122,9 @@ async def analyze_and_record_frame(
     if not image_bytes:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Fichier image vide.")
 
-    # ── Appel microservice Vision ──────────────────────────────────────────
+    # ── Appel microservice Vision avec student_id pour isoler le smoother ────
     vision_raw: dict = {}
+    is_vision_down = False
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             files = {
@@ -133,21 +134,43 @@ async def analyze_and_record_frame(
                     file.content_type or "image/jpeg",
                 )
             }
-            resp = await client.post(f"{VISION_SERVICE_URL}/analyze-engagement", files=files)
+            resp = await client.post(
+                f"{VISION_SERVICE_URL}/analyze-engagement",
+                files=files,
+                params={"student_id": str(current_student.id)},
+            )
 
         if resp.status_code == 200:
             vision_raw = resp.json()
         else:
             logger.warning(f"[Routes] Vision erreur {resp.status_code}: {resp.text[:200]}")
-            vision_raw = _build_fallback_eval_data()
+            is_vision_down = True
 
     except Exception as exc:
-        logger.error(f"[Routes] Vision inaccessible : {exc}")
-        vision_raw = _build_fallback_eval_data()
+        logger.warning(f"[Routes] Vision inaccessible (mode résilience actif) : {exc}")
+        is_vision_down = True
+
+    # ── SCÉNARIO 1 : Mode Résilience si le serveur d'IA est arrêté ──
+    if is_vision_down:
+        return schemas.EngagementRecordResponse(
+            success=True,
+            log_id="ai_engine_offline",
+            engagement_score=None,
+            is_attentive=True,
+            alert_triggered=False,
+            service_down=True,
+            alert_message="Service d'analyse IA temporairement indisponible — Votre présence reste validée.",
+            emotion_label="Service en pause",
+            gaze_direction="Centre",
+            bilstm_backend="unavailable",
+            presence_score=1.0,
+            engagement_level=2,
+            engagement_level_label="Normal",
+            temporal_ready=False,
+        )
 
     # ── Mapping vers le format CRUD ───────────────────────────────────────────
     eval_data = _parse_vision_response(vision_raw)
-
 
     # ── Enregistrement + alertes ──────────────────────────────────────────────
     result = crud.record_engagement_sample(
@@ -344,10 +367,11 @@ def get_session_alerts(
     summary="Synthèse d'engagement de l'étudiant connecté",
 )
 def get_my_engagement(
+    session_id: Optional[UUID] = None,
     db: Session = Depends(get_db),
     current_student: User = Depends(get_current_student),
 ):
-    return crud.get_student_engagement_summary(db=db, student_id=current_student.id)
+    return crud.get_student_engagement_summary(db=db, student_id=current_student.id, session_id=session_id)
 
 
 # ─── GET /engagement/class ────────────────────────────────────────────────────

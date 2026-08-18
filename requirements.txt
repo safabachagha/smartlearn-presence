@@ -52,6 +52,7 @@ psycopg2-binary>=2.9.9           # Driver PostgreSQL
 python-jose[cryptography]>=3.3.0  # JWT tokens
 passlib[bcrypt]>=1.7.4           # Hachage mots de passe
 python-multipart>=0.0.6          # Upload de fichiers FastAPI
+slowapi>=0.1.9                   # Rate limiting (protection brute-force)
 
 # ─── Utilitaires & Tests ───────────────────────────────────────────────────────
 python-dotenv>=1.0.0

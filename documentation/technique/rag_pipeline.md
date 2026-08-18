@@ -369,3 +369,21 @@ Le score est calculé en comparant `answers[str(i)]` avec `questions[i]["correct
 | `POST` | `/quiz/submit` | `student` | Soumettre ses réponses — calcul score + rang |
 | `GET` | `/quiz/{id}/submissions` | `teacher` | Résultats de tous les étudiants, triés par score |
 | `GET` | `/quiz/{id}/my-submission` | `student` | Vérifier si déjà soumis + résultat personnel |
+
+
+---
+
+### 6. Calibrage des Quiz (10 Questions) & Publication Indépendante
+
+1. **Génération Structurée de 10 Questions QCM :**
+   - Le prompt Google Gemini a été calibré pour générer systématiquement **10 questions QCM** (4 choix, 1 seule bonne réponse, explication pédagogique en français).
+   - Format de retour en JSON strict pour un parsing direct sans artefacts textuels.
+2. **Publication Indépendante des Artéfacts :**
+   - L'enseignant contrôle individuellement la visibilité de chaque ressource pour les étudiants via les indicateurs BDD :
+     - `summary_published` (Résumé IA)
+     - `quiz_published` (Quiz QCM)
+     - `pdf_published` (Support de cours téléchargeable)
+3. **Téléchargement Direct du Support :**
+   - Endpoint de téléchargement blob (`/courses/download` ou `/sessions/{id}/course-blob`) permettant aux étudiants d'obtenir directement le support `.pptx` ou `.pdf`.
+4. **Évaluation & Classement en Direct :**
+   - Soumission interactive des réponses côté étudiant, calcul instantané de la note sur 10 (et en %) et attribution du rang dans la classe.

@@ -17,23 +17,47 @@ def list_classes(
     current_teacher: User = Depends(get_current_teacher)
 ):
     """
-    [ENSEIGNANT] Récupère la liste de toutes les classes de l'enseignant connecté,
-    avec le nombre d'étudiants et de cours pour chaque classe.
+    [ENSEIGNANT] Récupère la liste des classes avec compteurs agrégés.
+    Optimisé : student_count et course_count calculés via SQL (évite le chargement mémoire).
     """
+    from sqlalchemy import func as sql_func
+    from backend.models.user import User as UserModel
+    from backend.models.course import Course as CourseModel
+
     teacher_filter = None if current_teacher.role == "admin" else current_teacher.id
     classes = crud.get_teacher_classes(db=db, teacher_id=teacher_filter)
-    result = []
-    for c in classes:
-        result.append(schemas.ClassResponse(
+
+    if not classes:
+        return []
+
+    class_ids = [c.id for c in classes]
+
+    # Compteurs en 2 requêtes agrégées au lieu de charger toutes les relations
+    student_counts = dict(
+        db.query(UserModel.class_id, sql_func.count(UserModel.id))
+        .filter(UserModel.class_id.in_(class_ids), UserModel.role == "student")
+        .group_by(UserModel.class_id)
+        .all()
+    )
+    course_counts = dict(
+        db.query(CourseModel.class_id, sql_func.count(CourseModel.id))
+        .filter(CourseModel.class_id.in_(class_ids))
+        .group_by(CourseModel.class_id)
+        .all()
+    )
+
+    return [
+        schemas.ClassResponse(
             id=c.id,
             name=c.name,
             level=c.level,
             teacher_id=c.teacher_id,
             created_at=c.created_at,
-            student_count=len(c.students) if c.students else 0,
-            course_count=len(c.courses) if c.courses else 0,
-        ))
-    return result
+            student_count=student_counts.get(c.id, 0),
+            course_count=course_counts.get(c.id, 0),
+        )
+        for c in classes
+    ]
 
 
 @router.post("/", response_model=schemas.ClassResponse, status_code=status.HTTP_201_CREATED)

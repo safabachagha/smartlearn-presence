@@ -316,3 +316,22 @@ npm install
 npm run dev      # Démarre le serveur de développement sur http://localhost:5173
 npm run build    # Génère le build de production dans frontend/dist/
 ```
+
+
+---
+
+### 6. Optimisations de Rendu & Expérience Utilisateur
+
+1. **Centralisation de la Séance Étudiant (`StudentSessionView.jsx`) :**
+   - Suppression du composant et de la route orpheline `/engagement`.
+   - Tous les flux d'accès (clic sur la carte de séance ou bouton *Accéder à ma séance en direct*) convergent vers la vue unique `/etudiant/seances/:id`.
+2. **Stabilisation du Flux Vidéo Webcam (`React.memo` & `useRef streamRef`) :**
+   - Le composant `EngagementWebcamTracker` est mémoïsé et conserve la référence du flux matériel. La soumission de quiz ou les changements d'état parents ne provoquent plus de clignotement ou d'extinction de la caméra.
+3. **Parcours de Gating Guidé en 3 Étapes :**
+   - *Étape 1 :* Vérification de l'empreinte faciale et du consentement RGPD.
+   - *Étape 2 :* Validation obligatoire de la présence par scan facial.
+   - *Étape 3 :* Déblocage complet du cours et du suivi d'engagement par webcam IA.
+4. **Polling Silencieux sans Clignotement (< 2.5s) :**
+   - Les requêtes d'arrière-plan mettent à jour les statuts en temps réel sans réactiver les spinners de chargement (`setLoading(false)`).
+5. **Topbar Dynamique :**
+   - Affichage contextuel adapté selon le rôle : *Espace Administration*, *Espace Enseignant*, *Espace Étudiant*.

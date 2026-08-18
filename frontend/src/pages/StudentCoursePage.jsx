@@ -150,9 +150,9 @@ export default function StudentCoursePage() {
   const [courseInfo, setCourseInfo] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (isInitial = false) => {
     if (!courseId) return;
-    setLoading(true);
+    if (isInitial) setLoading(true);
     try {
       // Charger tous les cours pour trouver le cours courant
       const [allCourses, allSessions] = await Promise.all([
@@ -170,11 +170,18 @@ export default function StudentCoursePage() {
     } catch {
       setSessions([]);
     } finally {
-      setLoading(false);
+      if (isInitial) setLoading(false);
     }
   }, [courseId, token]);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => {
+    loadData(true);
+    // Polling silencieux en arrière-plan (sans spinner ni clignotement)
+    const interval = setInterval(() => {
+      loadData(false);
+    }, 4000);
+    return () => clearInterval(interval);
+  }, [loadData]);
 
   if (loading) {
     return (

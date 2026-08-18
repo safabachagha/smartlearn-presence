@@ -91,12 +91,30 @@ class EngagementQueueManager:
                 item = await self.queue.get()
                 loop = asyncio.get_event_loop()
 
-                # Inférence lourde déportée sur le ThreadPoolExecutor isolé
-                from ai_engine.engagement.engagement_pipeline import process_engagement_frame
                 image_bytes = item.get("image_bytes")
+                student_id  = item.get("student_id")
+                timestamp   = item.get("timestamp")
 
                 if image_bytes:
-                    await loop.run_in_executor(engagement_executor, process_engagement_frame, image_bytes)
+                    # Appel direct au pipeline via la méthode analyze()
+                    # (process_engagement_frame n'existe pas — bug corrigé)
+                    import cv2
+                    import numpy as np
+                    from ai_engine.engagement.engagement_pipeline import get_engagement_pipeline
+
+                    def _run_pipeline():
+                        nparr = np.frombuffer(image_bytes, np.uint8)
+                        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+                        if frame is not None:
+                            pipeline = get_engagement_pipeline()
+                            return pipeline.analyze(
+                                frame,
+                                timestamp=timestamp,
+                                student_id=student_id,
+                            )
+                        return None
+
+                    await loop.run_in_executor(engagement_executor, _run_pipeline)
 
                 self.queue.task_done()
             except asyncio.CancelledError:

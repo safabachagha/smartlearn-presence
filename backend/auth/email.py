@@ -18,7 +18,9 @@ def send_reset_password_email(email_to: str, token: str) -> bool:
     Envoie un email réel de réinitialisation de mot de passe à l'utilisateur.
     Si les configurations SMTP ne sont pas présentes, simule l'envoi dans la console.
     """
-    reset_link = f"http://localhost:5173/reset-password?token={token}"
+    # URL frontend depuis l'environnement (évite le hardcode localhost:5173)
+    frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
+    reset_link = f"{frontend_url}/reset-password?token={token}"
     
     # Sujet et corps de l'email (version HTML professionnelle)
     subject = "SmartLearn — Réinitialisation de votre mot de passe"

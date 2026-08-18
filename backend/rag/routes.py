@@ -1,4 +1,4 @@
-"""
+﻿"""
 Routes FastAPI — Module RAG SmartLearn-Presence.
 
 Endpoints :
@@ -18,6 +18,7 @@ import tempfile
 from pathlib import Path
 from functools import lru_cache
 from uuid import UUID
+from typing import Optional
 
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
@@ -138,15 +139,20 @@ async def ingest_course(
             detail=f"Fichier trop volumineux. Taille maximale : {MAX_FILE_SIZE_MB} Mo.",
         )
 
-    with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
-        tmp.write(file_bytes)
-        tmp_path = tmp.name
+    # Dossier permanent pour les supports de cours
+    storage_dir = Path("data/course_materials") / session_id
+    storage_dir.mkdir(parents=True, exist_ok=True)
+    clean_filename = file.filename or "support_cours.pdf"
+    stored_file_path = storage_dir / clean_filename
+
+    with open(stored_file_path, "wb") as f_out:
+        f_out.write(file_bytes)
 
     try:
         result = ingestion.ingest_course(
             session_id=session_id,
-            file_path=tmp_path,
-            filename=file.filename or "support_cours",
+            file_path=str(stored_file_path),
+            filename=clean_filename,
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -156,11 +162,8 @@ async def ingest_course(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Erreur lors de l'ingestion : {str(e)}",
         )
-    finally:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
 
-    # ── Persister pdf_filename dans la table sessions ──────────────────────
+    # ── Persister pdf_filename et le chemin permanent dans la table sessions ──
     try:
         from backend.config.database import SessionLocal
         from backend.sessions.crud import update_session_pdf
@@ -169,8 +172,8 @@ async def ingest_course(
             update_session_pdf(
                 db=db_local,
                 session_id=UUID(session_id),
-                pdf_filename=file.filename or "support_cours",
-                pdf_stored_path=tmp_path,
+                pdf_filename=clean_filename,
+                pdf_stored_path=str(stored_file_path),
                 pdf_chunks_count=result.get("chunks_indexed", result.get("chunks_count", 0)),
             )
         finally:
@@ -437,3 +440,155 @@ def rag_status(
         "chroma": chroma_stats,
         "llm":    llm_info,
     }
+
+# ─── GET /rag/download/{session_id} ──────────────────────────────────────────
+
+from fastapi.responses import FileResponse
+
+@router.get(
+    "/download/{session_id}",
+    summary="Télécharger le support de cours de la séance (enseignant ou étudiant)",
+)
+def download_course_material(
+    session_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    user = current_user
+    try:
+        sid = UUID(session_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="session_id invalide.")
+
+    from backend.models.session import Session as SessionModel
+    db_session = db.query(SessionModel).filter(SessionModel.id == sid).first()
+    if not db_session or not db_session.pdf_filename:
+        raise HTTPException(status_code=404, detail="Aucun document associé à cette séance.")
+
+    # Vérification des droits pour l'étudiant
+    if user.role == "student" and not db_session.pdf_published:
+        raise HTTPException(status_code=403, detail="Le document n'a pas encore été publié par l'enseignant.")
+
+    # Vérifier l'existence physique du fichier
+    file_path = Path(db_session.pdf_stored_path) if db_session.pdf_stored_path else None
+    if not file_path or not file_path.exists():
+        # Fallback de recherche dans data/course_materials/{session_id}
+        alt_path = Path("data/course_materials") / str(sid) / db_session.pdf_filename
+        if alt_path.exists():
+            file_path = alt_path
+        else:
+            raise HTTPException(status_code=404, detail="Fichier physique introuvable sur le serveur.")
+
+    # Choisir le bon MIME type selon l'extension
+    ext = Path(db_session.pdf_filename).suffix.lower()
+    MIME_TYPES = {
+        ".pdf":  "application/pdf",
+        ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".txt":  "text/plain; charset=utf-8",
+    }
+    mime = MIME_TYPES.get(ext, "application/octet-stream")
+
+    return FileResponse(
+        path=str(file_path),
+        filename=db_session.pdf_filename,
+        media_type=mime,
+        headers={"Content-Disposition": f"inline; filename*=UTF-8\'\'{db_session.pdf_filename}"}
+    )
+
+# ─── GET /rag/preview/{session_id} ──────────────────────────────────────────
+@router.get(
+    "/preview/{session_id}",
+    summary="Aperçu structuré du support de cours (PPTX slides, DOCX paragraphes, TXT texte, PDF)",
+)
+def preview_course_material(
+    session_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        sid = UUID(session_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="session_id invalide.")
+
+    from backend.models.session import Session as SessionModel
+    db_session = db.query(SessionModel).filter(SessionModel.id == sid).first()
+    if not db_session or not db_session.pdf_filename:
+        raise HTTPException(status_code=404, detail="Aucun document associé à cette séance.")
+
+    if current_user.role == "student" and not db_session.pdf_published:
+        raise HTTPException(status_code=403, detail="Le document n'a pas encore été publié par l'enseignant.")
+
+    file_path = Path(db_session.pdf_stored_path) if db_session.pdf_stored_path else None
+    if not file_path or not file_path.exists():
+        alt_path = Path("data/course_materials") / str(sid) / db_session.pdf_filename
+        if alt_path.exists():
+            file_path = alt_path
+        else:
+            raise HTTPException(status_code=404, detail="Fichier physique introuvable sur le serveur.")
+
+    ext = Path(db_session.pdf_filename).suffix.lower()
+    filename = db_session.pdf_filename
+
+    if ext in (".pptx", ".ppt"):
+        try:
+            from pptx import Presentation
+            prs = Presentation(str(file_path))
+            slides_data = []
+            for i, slide in enumerate(prs.slides, 1):
+                slide_title = ""
+                paragraphs = []
+                for shape in slide.shapes:
+                    if shape.has_text_frame:
+                        for p in shape.text_frame.paragraphs:
+                            t = p.text.strip()
+                            if t:
+                                if not slide_title:
+                                    slide_title = t
+                                else:
+                                    paragraphs.append(t)
+                slides_data.append({
+                    "slide_number": i,
+                    "title": slide_title or f"Diapositive {i}",
+                    "content": paragraphs
+                })
+            return {
+                "format": "pptx",
+                "filename": filename,
+                "total_slides": len(slides_data),
+                "slides": slides_data
+            }
+        except Exception as e:
+            return {"format": "error", "filename": filename, "error": str(e)}
+
+    elif ext in (".docx", ".doc"):
+        try:
+            from docx import Document
+            doc = Document(str(file_path))
+            paragraphs = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+            return {
+                "format": "docx",
+                "filename": filename,
+                "total_paragraphs": len(paragraphs),
+                "paragraphs": paragraphs
+            }
+        except Exception as e:
+            return {"format": "error", "filename": filename, "error": str(e)}
+
+    elif ext == ".txt":
+        try:
+            with open(str(file_path), "r", encoding="utf-8", errors="ignore") as f:
+                txt = f.read()
+            return {
+                "format": "txt",
+                "filename": filename,
+                "text": txt
+            }
+        except Exception as e:
+            return {"format": "error", "filename": filename, "error": str(e)}
+
+    else:
+        return {
+            "format": "pdf",
+            "filename": filename
+        }

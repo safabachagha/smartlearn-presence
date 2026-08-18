@@ -81,7 +81,7 @@ export default function Topbar({ title, breadcrumb, onMenuClick, onSearchClick, 
         <div className="hidden sm:block text-right">
           <p className="text-[12px] font-semibold text-ink dark:text-white">Année {ACADEMIC_YEAR}</p>
           <p className="text-[11px] text-muted">
-            {user?.role === "teacher" ? "Espace Enseignant" : "Espace Étudiant"}
+            {user?.role === "admin" ? "Espace Administration" : user?.role === "teacher" ? "Espace Enseignant" : "Espace Étudiant"}
           </p>
         </div>
 

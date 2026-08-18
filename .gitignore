@@ -48,6 +48,8 @@ data/faces/*
 !data/faces/.gitkeep
 data/avatars/*
 !data/avatars/.gitkeep
+data/course_materials/*
+!data/course_materials/.gitkeep
 
 # IDEs
 .idea/
@@ -57,3 +59,6 @@ data/avatars/*
 
 # OS
 .DS_Store
+
+.pytest_cache/
+data/test_chroma/

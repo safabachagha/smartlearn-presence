@@ -37,7 +37,7 @@ export default function StudentSpace() {
       } catch { /* silencieux */ }
     };
     checkActive();
-    const interval = setInterval(checkActive, 5000);
+    const interval = setInterval(checkActive, 2500);
     return () => { isMounted = false; clearInterval(interval); };
   }, [user?.consent_given, token]);
 
@@ -98,7 +98,7 @@ function JoinCourseTab({ consentGiven }) {
 
   useEffect(() => {
     fetchActiveSessions();
-    const interval = setInterval(fetchActiveSessions, 5000);
+    const interval = setInterval(fetchActiveSessions, 2500);
     return () => clearInterval(interval);
   }, [fetchActiveSessions]);
 
@@ -165,7 +165,9 @@ function JoinCourseTab({ consentGiven }) {
               className="w-full rounded-lg border border-line px-4 py-2.5 text-[14px] focus:border-primary transition-colors"
             >
               {sessions.map((s) => (
-                <option key={s.id} value={s.id}>{s.title}</option>
+                <option key={s.id} value={s.id}>
+                  {s.course_title ? `${s.course_title} — ${s.title}` : s.title} {s.teacher_name ? `(Prof. ${s.teacher_name})` : ""}
+                </option>
               ))}
             </select>
             {alreadyValidated ? (
@@ -210,14 +212,15 @@ function JoinCourseTab({ consentGiven }) {
                 Votre présence au cours a bien été enregistrée par reconnaissance faciale.
               </p>
               <p className="text-xs text-muted mt-2 max-w-sm">
-                Pour démarrer le <b>suivi d'engagement en direct</b> et consulter vos métriques d'attention pendant ce cours, rendez-vous dans l'onglet <b>Mon engagement</b>.
+                Cliquez ci-dessous pour accéder directement à la page de séance avec la <b>webcam d'engagement en direct</b>, vos métriques temps réel, le résumé et le quiz.
               </p>
             </div>
+            {/* Redirige vers la page de séance (webcam + KPIs + graphe live intégrés) */}
             <Link
-              to="/engagement"
+              to={`/etudiant/seances/${selected}`}
               className="inline-flex items-center gap-2 rounded-xl bg-primary hover:bg-primary/90 px-5 py-2.5 text-xs font-bold text-white transition-all shadow-md mt-2"
             >
-              <Activity size={16} /> Aller à « Mon engagement » →
+              <Activity size={16} /> Accéder à ma séance en direct →
             </Link>
           </div>
         </Card>

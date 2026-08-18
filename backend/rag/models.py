@@ -77,7 +77,7 @@ class RecommendationResponse(BaseModel):
 class QuizRequest(BaseModel):
     """Corps de la requête POST /rag/quiz."""
     session_id: str
-    num_questions: int = Field(default=5, ge=1, le=15)
+    num_questions: int = Field(default=10, ge=1, le=20)
 
 
 # ─── Requête de résumé (body) ────────────────────────────────────────────────

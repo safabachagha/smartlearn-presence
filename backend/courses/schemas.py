@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime
 from typing import Optional, List
 from uuid import UUID
@@ -6,20 +6,20 @@ from uuid import UUID
 
 class CourseCreate(BaseModel):
     """Schéma pour créer un nouveau cours."""
-    title: str = Field(..., min_length=2, description="Titre du cours (ex: 'NLP')")
+    title: str = Field(..., min_length=2, description="Titre du cours")
     class_id: UUID = Field(..., description="Identifiant de la classe concernée")
-    teacher_id: Optional[UUID] = Field(None, description="Identifiant de l'enseignant qui donne ce cours")
-    description: Optional[str] = Field(None, description="Description facultative du cours")
+    teacher_id: Optional[UUID] = Field(None, description="Identifiant de l'enseignant")
+    description: Optional[str] = Field(None, description="Description facultative")
 
-    model_config = {
-        "json_schema_extra": {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "title": "NLP",
                 "class_id": "550e8400-e29b-41d4-a716-446655440000",
-                "teacher_id": "123e4567-e89b-12d3-a456-426614174000"
+                "teacher_id": "123e4567-e89b-12d3-a456-426614174000",
             }
         }
-    }
+    )
 
 
 class CourseUpdate(BaseModel):
@@ -30,6 +30,8 @@ class CourseUpdate(BaseModel):
 
 class CourseResponse(BaseModel):
     """Schéma de réponse pour un cours."""
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     title: str
     description: Optional[str] = None
@@ -39,12 +41,11 @@ class CourseResponse(BaseModel):
     created_at: datetime
     session_count: Optional[int] = 0
 
-    class Config:
-        from_attributes = True
-
 
 class SessionBrief(BaseModel):
     """Résumé d'une séance pour la liste d'un cours."""
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     title: str
     status: str
@@ -53,10 +54,9 @@ class SessionBrief(BaseModel):
     created_at: datetime
     pdf_chunks_count: Optional[int] = 0
 
-    class Config:
-        from_attributes = True
-
 
 class CourseDetailResponse(CourseResponse):
     """Détail complet d'un cours avec ses séances."""
+    model_config = ConfigDict(from_attributes=True)
+
     sessions: List[SessionBrief] = []

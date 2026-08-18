@@ -169,3 +169,13 @@ Le cours n'est jamais bloqué par une défaillance technique.
 | API REST complète | [`api.md`](./api.md) |
 | Installation & configuration | [`installation.md`](./installation.md) |
 | Glossaire | [`glossaire.md`](./glossaire.md) |
+
+
+---
+
+### 5. Matrice de Résilience & Flux Temps Réel
+
+L'architecture 3-tiers intègre désormais :
+- **Synchronisation Haute Fréquence (< 2.5s) :** Transmission instantanée des publications de cours, soumissions de quiz, et changements d'états de séances.
+- **Résilience Multi-Niveaux :** Dégradation gracieuse en cas de panne de l'AI Engine (8001), tolérance aux coupures réseau, gestion d'erreurs d'API Cloud externes (Gemini), et persistance immédiate dans PostgreSQL.
+- **Modules Complémentaires :** Intégration native des modules de Notifications et de Réclamations avec traçabilité complète.

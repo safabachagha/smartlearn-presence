@@ -81,3 +81,20 @@ Ce glossaire regroupe l'ensemble des termes techniques, acronymes et concepts ut
 | **Tailwind CSS** | — | Framework CSS utilitaire. Toutes les classes CSS sont générées au build, aucun fichier CSS personnalisé volumineux. |
 | **Mode dégradé** | — | Comportement de l'application quand le microservice AI Engine est indisponible. L'enseignant peut valider les présences manuellement via email. Le cours n'est jamais bloqué. |
 | **CORS** | Cross-Origin Resource Sharing | Mécanisme HTTP permettant au frontend (`:5173`) d'appeler le backend (`:8000`). Configuré via `CORSMiddleware` dans `app.py`. |
+
+
+---
+
+## Nouveaux Modules — Sécurité, Notifications & Réclamations
+
+| Terme | Signification | Description dans le projet |
+|---|---|---|
+| **Rate Limiting** | Limitation du taux de requêtes | Protection contre les attaques par force brute sur les endpoints sensibles (`/auth/login`, `/auth/forgot-password`). Implémenté avec `slowapi`. |
+| **Refresh Token** | Jeton de renouvellement JWT | Mécanisme permettant de renouveler automatiquement le token d'accès JWT expiré sans demander à l'utilisateur de se reconnecter. Endpoint : `POST /auth/refresh`. |
+| **Reset Token** | Jeton de réinitialisation de mot de passe | Jeton unique à usage unique, valide 30 minutes (`reset_token_expires_at`). Envoyé par email via SMTP ou affiché dans les logs serveur en mode développement. |
+| **CORS** | Cross-Origin Resource Sharing | Mécanisme de sécurité navigateur contrôlant les requêtes cross-origines. Configuré dynamiquement via `CORS_ORIGINS` dans `.env`. |
+| **One Euro Filter** | Filtre de lissage adaptatif (temps réel) | Filtre passe-bas adaptatif développé par Casiez et al. (2012). Lisse les scores d'engagement en éliminant le bruit de haute fréquence tout en préservant la réactivité. **Un filtre indépendant par étudiant** (`self._student_smoothers: Dict[str, EngagementSmoother]`). |
+| **Notifications** | Alertes système utilisateur | Système de messages instantanés envoyés aux utilisateurs (enseignant, étudiant, admin) pour signaler des événements importants (nouvelle réclamation, résolution, alerte engagement). Persistées dans la table `notifications`. |
+| **Claims / Réclamations** | Réclamations officielles | Système de communication formelle bidirectionnel permettant aux étudiants, enseignants et admins d'émettre et de traiter des demandes (problème de caméra, contestation de présence, question pédagogique). Persistées dans la table `claims`. Cycle de vie : `pending` → `resolved` / `rejected`. |
+| **ACID** | Atomicité, Cohérence, Isolation, Durabilité | Propriétés garantissant la fiabilité des transactions PostgreSQL. Chaque commit de frame ou de présence est atomique et durable — aucune donnée n'est perdue en cas d'arrêt brutal du serveur. |
+| **Polling Silencieux** | Synchronisation en arrière-plan | Technique de synchronisation périodique (toutes les 2.5s) sans affichage de spinner ni rechargement de page. Permet des mises à jour temps réel transparentes pour l'utilisateur. |

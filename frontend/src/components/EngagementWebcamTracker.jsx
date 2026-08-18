@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, memo } from "react";
 import {
   Activity, AlertOctagon, ScanFace, Eye, Brain, WifiOff, TrendingUp, CheckCircle2, ShieldAlert
 } from "lucide-react";
@@ -88,7 +88,8 @@ function RecentHistoryBars({ history }) {
 }
 
 // ─── Composant principal de suivi d'engagement ────────────
-export default function EngagementWebcamTracker({ sessionId, token, onHistoryChange }) {
+function EngagementWebcamTrackerComponent({ sessionId, token, onHistoryChange }) {
+  const streamRef = useRef(null);
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const [active, setActive] = useState(false);
@@ -104,7 +105,14 @@ export default function EngagementWebcamTracker({ sessionId, token, onHistoryCha
 
     const startCamera = async () => {
       setCameraError(false);
-      await new Promise((r) => setTimeout(r, 400));
+      // Si le flux existe déjà et est actif, ne pas réinitialiser
+      if (streamRef.current && streamRef.current.active) {
+        if (videoRef.current && !videoRef.current.srcObject) {
+          videoRef.current.srcObject = streamRef.current;
+          videoRef.current.play().catch(() => {});
+        }
+        return;
+      }
       try {
         try {
           stream = await navigator.mediaDevices.getUserMedia({
@@ -114,6 +122,7 @@ export default function EngagementWebcamTracker({ sessionId, token, onHistoryCha
         } catch {
           stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
         }
+        streamRef.current = stream;
 
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
@@ -122,30 +131,44 @@ export default function EngagementWebcamTracker({ sessionId, token, onHistoryCha
         setActive(true);
         setCameraError(false);
 
+        let isSending = false;   // Garde anti-chevauchement de requêtes
         interval = setInterval(() => {
-          if (!videoRef.current || !canvasRef.current) return;
+          if (!videoRef.current || !canvasRef.current || isSending) return;
+          // Vérifier que la vidéo est bien active et lisible
+          if (videoRef.current.readyState < 2) return;
           const canvas = canvasRef.current;
-          canvas.width = 320; canvas.height = 320;
+          canvas.width = 320; canvas.height = 240;
           const ctx = canvas.getContext("2d");
-          ctx.drawImage(videoRef.current, 0, 0, 320, 320);
+          ctx.drawImage(videoRef.current, 0, 0, 320, 240);
           canvas.toBlob(async (blob) => {
-            if (!blob) return;
+            if (!blob || isSending) return;
+            isSending = true;
             const f = new File([blob], `frame-${Date.now()}.jpg`, { type: "image/jpeg" });
             try {
+              console.log("[Tracker] Envoi frame à /engagement/frame, session:", sessionId);
               const res = await api.sendEngagementFrame(sessionId, f, token);
+              console.log("[Tracker] Réponse reçue:", res?.engagement_score, res?.emotion_label);
               if (res) {
                 setMetrics(res);
-                setAlertActive((res.alert_triggered || (res.engagement_level <= 1 && res.temporal_ready)) ?? false);
+                if (res.service_down) {
+                  setAlertActive(false);
+                } else {
+                  setAlertActive((res.alert_triggered || (res.engagement_level <= 1 && res.temporal_ready)) ?? false);
+                }
                 setFrameCount((c) => c + 1);
-                setHistory((prev) => {
-                  const next = [...prev, { t: prev.length + 1, score: res.engagement_score ?? 0, level: res.engagement_level ?? 1 }];
-                  const sliced = next.slice(-20);
-                  if (onHistoryChange) onHistoryChange(sliced);
-                  return sliced;
-                });
+                if (!res.service_down && res.engagement_score !== null && res.engagement_score !== undefined) {
+                  setHistory((prev) => {
+                    const next = [...prev, { t: prev.length + 1, score: res.engagement_score ?? 0, level: res.engagement_level ?? 1 }];
+                    const sliced = next.slice(-20);
+                    if (onHistoryChange) onHistoryChange(sliced);
+                    return sliced;
+                  });
+                }
               }
             } catch (err) {
-              console.error("Erreur envoi frame engagement:", err);
+              console.error("[Tracker] Erreur envoi frame:", err?.message || err);
+            } finally {
+              isSending = false;
             }
           }, "image/jpeg", 0.85);
         }, 5000);
@@ -194,8 +217,21 @@ export default function EngagementWebcamTracker({ sessionId, token, onHistoryCha
 
   return (
     <div className="flex flex-col gap-5 bg-gradient-to-b from-white to-slate-50/50 p-2 rounded-2xl">
-      {/* Bannière Alerte Critique */}
-      {alertActive && (
+      {/* Bannière Scénario 1 : Mode Résilience (Panne IA) */}
+      {metrics?.service_down && (
+        <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 p-4 shadow-sm">
+          <ScanFace size={24} className="text-indigo-600 shrink-0 animate-pulse" />
+          <div className="flex-1">
+            <p className="text-sm font-extrabold text-indigo-950">🛡️ Mode Résilience Actif · Service d'analyse IA en pause</p>
+            <p className="text-xs text-indigo-700 mt-0.5">
+              Le microservice d'analyse du regard est temporairement indisponible. <b>Votre présence au cours reste bien validée et comptabilisée.</b>
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Bannière Alerte Critique (seulement si IA en ligne) */}
+      {alertActive && !metrics?.service_down && (
         <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-red-50 to-rose-100 border border-red-200 p-4 shadow-sm animate-pulse">
           <AlertOctagon size={24} className="text-red-600 shrink-0" />
           <div className="flex-1">
@@ -347,3 +383,7 @@ export default function EngagementWebcamTracker({ sessionId, token, onHistoryCha
     </div>
   );
 }
+
+
+const EngagementWebcamTracker = memo(EngagementWebcamTrackerComponent);
+export default EngagementWebcamTracker;

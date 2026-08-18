@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 VISION_SERVICE_URL = os.getenv("VISION_SERVICE_URL", "http://localhost:8001")
 FACE_MATCH_THRESHOLD = float(os.getenv("FACE_MATCH_THRESHOLD", "0.50"))
-VISION_TIMEOUT_SECONDS = float(os.getenv("VISION_TIMEOUT_SECONDS", "15.0"))
+VISION_TIMEOUT_SECONDS = float(os.getenv("VISION_TIMEOUT_SECONDS", "25.0"))
 
 
 # ─── Client du microservice Vision ───────────────────────────────────────────

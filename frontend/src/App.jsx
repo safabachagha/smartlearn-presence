@@ -1,3 +1,5 @@
+import NotificationsPage from "./pages/NotificationsPage";
+import ClaimsPage from "./pages/ClaimsPage";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import AuthPage from "./pages/AuthPage";
@@ -9,7 +11,6 @@ import StudentSpace from "./pages/StudentSpace";
 import StudentSessionView from "./pages/StudentSessionView";
 import StudentCoursePage from "./pages/StudentCoursePage";
 import SettingsPage from "./pages/SettingsPage";
-import EngagementPage from "./pages/EngagementPage";
 import RecommendationsPage from "./pages/RecommendationsPage";
 import TeacherCoursePage from "./pages/TeacherCoursePage";
 import ChangePasswordPage from "./pages/ChangePasswordPage";
@@ -62,6 +63,24 @@ export default function App() {
       />
 
       <Route
+        path="/notifications"
+        element={
+          <RequireAuth>
+            <NotificationsPage />
+          </RequireAuth>
+        }
+      />
+
+      <Route
+        path="/reclamations"
+        element={
+          <RequireAuth>
+            <ClaimsPage />
+          </RequireAuth>
+        }
+      />
+
+      <Route
         path="/profil"
         element={
           <RequireAuth>
@@ -75,17 +94,6 @@ export default function App() {
         element={
           <RequireAuth>
             <ChangePasswordPage />
-          </RequireAuth>
-        }
-      />
-
-      <Route
-        path="/engagement"
-        element={
-          <RequireAuth>
-            <RequireRole role={["teacher", "student"]}>
-              <EngagementPage />
-            </RequireRole>
           </RequireAuth>
         }
       />

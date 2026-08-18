@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState, useRef } from "react";
+﻿import React, { useCallback, useEffect, useState, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import {
-  AlertTriangle, Zap, Trophy, Sparkles, FileText,
+  AlertTriangle, Zap, Trophy, Sparkles, FileText, Download,
   UserCheck, TrendingUp, Users, Loader2,
   UploadCloud, Square, Trash2, Send, BookOpen,
   PlusCircle, X, ChevronDown, ChevronUp, RefreshCw, Eye,
@@ -52,24 +52,28 @@ function CollapsibleSection({ title, icon: Icon, iconColor = "text-indigo-600", 
   );
 }
 
-// ─── Nettoyer les phrases d'intro/conclusion génériques du LLM ───────────────
+// ─── Nettoyer les phrases LLM ─────────────────────────────────────────────────
 function cleanLLMText(text) {
   if (!text) return text;
-  const introPatterns = [
-    /^(absolument\s*!?\s*voici\s+[^\n]+\n+)/i,
-    /^(bien\s+s[uû]r\s*!?\s*voici\s+[^\n]+\n+)/i,
-    /^(voici\s+un\s+r[ée]sum[ée]\s+[^\n]+\n+)/i,
-    /^(ce\s+r[ée]sum[ée]\s+couvre\s+[^\n]+\n+)/i,
-  ];
-  const conclusionPatterns = [
-    /(\n+ce\s+r[ée]sum[ée]\s+couvre[^\n]+)$/i,
-    /(\n+j['']esp[eè]re\s+que[^\n]+)$/i,
-  ];
   let cleaned = text.trim();
-  for (const p of introPatterns) cleaned = cleaned.replace(p, "");
-  for (const p of conclusionPatterns) cleaned = cleaned.replace(p, "");
-  // Supprimer aussi les lignes vides au début
-  cleaned = cleaned.replace(/^\n+/, "");
+
+  // Supprimer tout paragraphe d'introduction conversationnelle
+  cleaned = cleaned.replace(/^(absolument|bien\s+s[uû]r|voici|en\s+tant\s+que)[^\n]*\n+/i, "");
+  cleaned = cleaned.replace(/^[^\n]*(professeur\s+universitaire|expert\s+en\s+ing[ée]nierie|r[ée]sum[ée]\s+exhaustif)[^\n]*\n+/i, "");
+  cleaned = cleaned.replace(/^\s*[-—=~*]{2,}\s*\n+/m, "");
+
+  while (/^(absolument|bien\s+s[uû]r|voici|en\s+tant\s+que|bonjour|certes)/i.test(cleaned)) {
+    cleaned = cleaned.replace(/^[^\n]*\n*/, "").trim();
+  }
+  if (/^[-—=~*]{2,}\s*\n*/.test(cleaned)) {
+    cleaned = cleaned.replace(/^[-—=~*]{2,}\s*\n*/, "").trim();
+  }
+
+  // Supprimer les conclusions conversationnelles
+  cleaned = cleaned.replace(/(\n+ce\s+r[ée]sum[ée]\s+couvre[^\n]+)$/i, "");
+  cleaned = cleaned.replace(/(\n+j['']esp[eè]re\s+que[^\n]+)$/i, "");
+  cleaned = cleaned.replace(/(\n+n['']h[ée]sitez\s+pas[^\n]+)$/i, "");
+
   return cleaned.trim();
 }
 
@@ -229,17 +233,18 @@ function QuizSubmissionsSection({ sessionId, token }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    const load = async () => {
-      setLoading(true);
+    let isMounted = true;
+    const load = async (isInitial = false) => {
+      if (isInitial) setLoading(true);
       try {
         const data = await api.getQuizSubmissions(sessionId, token);
-        setSubmissions(data || []);
+        if (isMounted) setSubmissions(data || []);
       } catch { /* silencieux */ }
-      finally { setLoading(false); }
+      finally { if (isMounted && isInitial) setLoading(false); }
     };
-    load();
-    const interval = setInterval(load, 30000);
-    return () => clearInterval(interval);
+    load(true);
+    const interval = setInterval(() => load(false), 2500);
+    return () => { isMounted = false; clearInterval(interval); };
   }, [sessionId, token]);
 
   const scoreColor = (pct) =>
@@ -361,6 +366,7 @@ export default function TeacherDashboard() {
 
   // Upload
   const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [showCourseViewer, setShowCourseViewer] = useState(false);
   const fileInputRef = useRef(null);
 
   // Modal création
@@ -383,7 +389,10 @@ export default function TeacherDashboard() {
 
   const loadTargetSession = useCallback(async () => {
     try {
-      const history = await api.sessionHistory(token);
+      // sessionHistory retourne maintenant { items, total, page, limit, pages }
+      // On charge page 1 avec limit=50 pour trouver la session cible
+      const result = await api.sessionHistory(token, 1, 50);
+      const history = result?.items || result || [];
       let target = requestedSessionId
         ? history?.find(s => s.id === requestedSessionId) || null
         : null;
@@ -432,7 +441,7 @@ export default function TeacherDashboard() {
 
   useEffect(() => {
     pollDashboard();
-    const interval = setInterval(pollDashboard, 5000);
+    const interval = setInterval(pollDashboard, 2500);
     return () => clearInterval(interval);
   }, [pollDashboard]);
 
@@ -610,22 +619,51 @@ export default function TeacherDashboard() {
   const attendeeIds = new Set(attendees.map(a => a.student_id || a.student?.id || a.id));
   const studentScoresFromStats = engagementStats?.student_scores || [];
   const scoreMap = new Map(studentScoresFromStats.map(s => [s.student_id, s.score]));
+  const streamingMap = new Map(studentScoresFromStats.map(s => [s.student_id, s.is_streaming]));
+  const lastSeenMap = new Map(studentScoresFromStats.map(s => [s.student_id, s.last_seen_seconds]));
 
   const fullStudentList = allClassStudents.length > 0
     ? allClassStudents.map(s => {
-        const att = attendees.find(a => (a.student_id || a.student?.id) === s.id);
+        const att = attendees.find(a => (a.student_id || a.student?.id || a.id) === s.id);
         const bddScore = scoreMap.get(s.id) ?? att?.engagement_score ?? null;
-        return { id: s.id, student_id: s.id, name: s.full_name || s.email || "Étudiant", email: s.email,
-          photo: s.photo_url ? `${getBackendHost()}${s.photo_url}` : null,
-          present: attendeeIds.has(s.id), engagement_score: bddScore };
+        const isPresent = attendeeIds.has(s.id);
+        const isStreaming = streamingMap.get(s.id) ?? false;
+        const lastSeen = lastSeenMap.get(s.id) ?? null;
+        // Pointage manuel : présent mais recognition_score est null
+        const isManual = isPresent && att && (att.recognition_score === null || att.recognition_score === undefined);
+        // Photo issue de la reconnaissance faciale (snapshot ou avatar) si validé par IA
+        const rawPhoto = (isPresent && !isManual && att)
+          ? (att.student?.photo_url || att.snapshot_url || s.photo_url)
+          : null;
+        const photo = rawPhoto ? (rawPhoto.startsWith("http") ? rawPhoto : `${getBackendHost()}${rawPhoto}`) : null;
+        return {
+          id: s.id,
+          student_id: s.id,
+          name: s.full_name || s.email || "Étudiant",
+          email: s.email,
+          photo: photo,
+          present: isPresent,
+          isManual: isManual,
+          isStreaming: isStreaming,
+          lastSeen: lastSeen,
+          engagement_score: bddScore
+        };
       })
-    : attendees.map(a => ({
-        id: a.id, student_id: a.student_id || a.student?.id,
-        name: a.student?.full_name || a.full_name || a.student?.email || "Étudiant",
-        email: a.student?.email || a.email,
-        photo: a.student?.photo_url ? `${getBackendHost()}${a.student.photo_url}` : null,
-        present: true, engagement_score: scoreMap.get(a.student_id || a.student?.id) ?? a.engagement_score ?? null,
-      }));
+    : attendees.map(a => {
+        const isManual = a.recognition_score === null || a.recognition_score === undefined;
+        const rawPhoto = !isManual ? (a.student?.photo_url || a.snapshot_url || a.photo_url) : null;
+        const photo = rawPhoto ? (rawPhoto.startsWith("http") ? rawPhoto : `${getBackendHost()}${rawPhoto}`) : null;
+        return {
+          id: a.id,
+          student_id: a.student_id || a.student?.id || a.id,
+          name: a.student?.full_name || a.full_name || a.student?.email || "Étudiant",
+          email: a.student?.email || a.email,
+          photo: photo,
+          present: true,
+          isManual: isManual,
+          engagement_score: scoreMap.get(a.student_id || a.student?.id) ?? a.engagement_score ?? null,
+        };
+      });
 
   // Classement : depuis engagementStats.student_scores (BDD) en priorité
   const rankedStudents = studentScoresFromStats.length > 0
@@ -791,18 +829,80 @@ export default function TeacherDashboard() {
                     <button key={s.id || i} onClick={() => setSelectedStudent(s)}
                       className="w-full p-2.5 rounded-xl border transition-all text-left flex items-center gap-2.5 hover:shadow-sm hover:border-indigo-200 group"
                       style={{ borderColor: s.present ? "#e0f2fe" : "#f1f5f9", backgroundColor: s.present ? "#f0f9ff" : "#f8fafc" }}>
-                      {s.photo
-                        ? <img src={s.photo} alt={s.name} className="w-8 h-8 rounded-full object-cover shrink-0" />
-                        : <div className="w-8 h-8 rounded-full shrink-0 font-bold text-[11px] flex items-center justify-center"
-                            style={{ backgroundColor: s.present ? "#6366f1" : "#94a3b8", color: "white" }}>
-                            {s.name?.[0]?.toUpperCase() || "?"}
-                          </div>}
+                      {s.photo ? (
+                        <img
+                          src={s.photo}
+                          alt={s.name}
+                          className="w-8 h-8 rounded-full object-cover shrink-0 border border-emerald-300 shadow-sm"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                            if (e.currentTarget.nextElementSibling) {
+                              e.currentTarget.nextElementSibling.style.display = "flex";
+                            }
+                          }}
+                        />
+                      ) : null}
+                      <div
+                        className="w-8 h-8 rounded-full shrink-0 font-bold text-[11px] flex items-center justify-center shadow-sm"
+                        style={{
+                          display: s.photo ? "none" : "flex",
+                          backgroundColor: s.present ? (s.isManual ? "#6366f1" : "#059669") : "#94a3b8",
+                          color: "white"
+                        }}
+                      >
+                        {s.name?.[0]?.toUpperCase() || "?"}
+                      </div>
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <p className="text-xs font-bold text-slate-900 truncate">{s.name}</p>
-                          <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded-full shrink-0 ${s.present ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-500"}`}>
-                            {s.present ? "✓ Présent" : "✗ Absent"}
-                          </span>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="text-xs font-bold text-slate-900 truncate">{s.name}</p>
+                            {s.present ? (
+                              activeSession?.status === "active" ? (
+                                s.isStreaming ? (
+                                  <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 shrink-0 flex items-center gap-1">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse inline-block" />
+                                    En direct
+                                  </span>
+                                ) : (
+                                  <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 shrink-0">
+                                    ⚠️ Caméra coupée
+                                  </span>
+                                )
+                              ) : (
+                                <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 shrink-0">
+                                  ✓ Présent
+                                </span>
+                              )
+                            ) : (
+                              <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-500 shrink-0">
+                                ✗ Absent
+                              </span>
+                            )}
+                          </div>
+                          {!s.present && activeSession?.id && (
+                            <button
+                              type="button"
+                              onClick={async (e) => {
+                                e.stopPropagation();
+                                const studentEmail = s.email;
+                                if (!studentEmail) {
+                                  toast.error("Email de l'étudiant introuvable.");
+                                  return;
+                                }
+                                try {
+                                  await api.manualAttend(activeSession.id, studentEmail, token);
+                                  toast.success(`Présence de ${s.name} validée manuellement !`);
+                                  pollDashboard();
+                                } catch (err) {
+                                  toast.error(err.message || "Erreur lors du pointage manuel.");
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[10px] font-bold transition-all shadow-sm shrink-0"
+                              title="Valider manuellement la présence (ex: problème caméra/réseau)"
+                            >
+                              <UserCheck size={11} /> + Pointer
+                            </button>
+                          )}
                         </div>
                         {s.engagement_score !== null && s.present && (
                           <div className="flex items-center gap-1.5 mt-0.5">

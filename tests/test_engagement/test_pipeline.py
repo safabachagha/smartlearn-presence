@@ -66,7 +66,8 @@ def test_pipeline_absent_frame():
     pipeline = EngagementPipeline.get_instance()
     
     empty_frame = np.zeros((320, 320, 3), dtype=np.uint8)
-    metrics = pipeline.analyze(empty_frame)
+    # Passer un student_id pour tester l'isolation du smoother
+    metrics = pipeline.analyze(empty_frame, student_id="test-student-absent")
 
     assert metrics.presence == 0.0
     assert metrics.gaze == 0.0
@@ -74,6 +75,47 @@ def test_pipeline_absent_frame():
     assert metrics.engagement == 0.0
     assert metrics.emotion_label == "absent"
     assert metrics.is_attentive == False
+
+
+def test_pipeline_smoother_isolation():
+    """
+    Vérifie que deux étudiants différents ont des smoothers indépendants.
+    Les métriques d'un étudiant A ne doivent PAS affecter l'étudiant B.
+    """
+    pipeline = EngagementPipeline.get_instance()
+    pipeline.reset_smoother()  # Nettoyer l'état pour un test isolé
+
+    empty_frame = np.zeros((320, 320, 3), dtype=np.uint8)
+    t0 = time.monotonic()
+
+    # Soumettre plusieurs frames pour l'étudiant A
+    for i in range(3):
+        pipeline.analyze(empty_frame, timestamp=t0 + i * 5.0, student_id="student-A")
+
+    # Vérifier que l'étudiant B a un smoother distinct (non contaminé par A)
+    with pipeline._smoothers_lock:
+        assert "student-A" in pipeline._student_smoothers
+        assert "student-B" not in pipeline._student_smoothers  # B pas encore créé
+
+    # Soumettre une frame pour l'étudiant B
+    pipeline.analyze(empty_frame, timestamp=t0 + 15.0, student_id="student-B")
+
+    with pipeline._smoothers_lock:
+        assert "student-A" in pipeline._student_smoothers
+        assert "student-B" in pipeline._student_smoothers
+        # Vérifier que ce sont bien des objets différents en mémoire
+        assert pipeline._student_smoothers["student-A"] is not pipeline._student_smoothers["student-B"]
+
+    # Reset d'un seul étudiant
+    pipeline.reset_smoother("student-A")
+    with pipeline._smoothers_lock:
+        assert "student-A" not in pipeline._student_smoothers
+        assert "student-B" in pipeline._student_smoothers  # B non affecté
+
+    # Reset global
+    pipeline.reset_smoother()
+    with pipeline._smoothers_lock:
+        assert len(pipeline._student_smoothers) == 0
 
 
 def test_pipeline_cdc_formula():

@@ -70,8 +70,20 @@ async def lifespan(app: FastAPI):
     logger.info("Initialisation du pipeline d'engagement...")
     pipeline = get_engagement_pipeline()
 
+    # Préchauffage (warm-up) des moteurs IA pour garantir < 2 000 ms dès le 1er appel
+    logger.info("Préchauffage (warm-up) des moteurs IA...")
+    try:
+        dummy_frame = np.zeros((320, 320, 3), dtype=np.uint8)
+        dummy_crop = np.zeros((112, 112, 3), dtype=np.uint8)
+        YOLOFaceDetector.get_instance().detect(dummy_frame)
+        ArcFaceEmbedder.get_instance().get_embedding(dummy_crop)
+        pipeline.analyze(dummy_frame)
+        logger.info("Warm-up terminé avec succès — Réseaux préchauffés !")
+    except Exception as e_warm:
+        logger.warning(f"Note warm-up : {e_warm}")
+
     elapsed = (time.perf_counter() - t0) * 1000
-    logger.info(f"Modèles prêts en {elapsed:.0f} ms — Service opérationnel ✅")
+    logger.info(f"Modèles prêts et préchauffés en {elapsed:.0f} ms — Service opérationnel ✅")
     logger.info("=" * 60)
 
     yield
@@ -228,9 +240,16 @@ def compare_two_embeddings(request: CompareRequest):
 
 
 @app.post("/analyze-engagement", response_model=EngagementResponse, tags=["Analyse d'Engagement"])
-async def analyze_engagement(file: UploadFile = File(...)):
+async def analyze_engagement(
+    file: UploadFile = File(...),
+    student_id: Optional[str] = None,
+):
     """
     Analyse de frame par le Pipeline d'Engagement (YOLO + L2CS-Net + HSEmotion + OneEuroFilter + Formule CDC).
+
+    Le paramètre student_id (query param optionnel) permet d'isoler le filtre
+    One Euro Filter par étudiant, évitant toute contamination entre apprenants
+    lors d'une séance avec plusieurs étudiants simultanés.
     """
     if file.content_type not in SUPPORTED_CONTENT_TYPES:
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=f"Format non supporté '{file.content_type}'.")
@@ -247,8 +266,12 @@ async def analyze_engagement(file: UploadFile = File(...)):
     loop = asyncio.get_event_loop()
     try:
         pipeline = get_engagement_pipeline()
+        ts = time.monotonic()
         with ThreadPoolExecutor(max_workers=1) as ex:
-            res = await loop.run_in_executor(ex, pipeline.analyze, image_bgr, time.monotonic())
+            res = await loop.run_in_executor(
+                ex,
+                lambda: pipeline.analyze(image_bgr, ts, student_id)
+            )
     except Exception as exc:
         logger.exception("[API] Erreur lors de l'analyse d'engagement")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Erreur d'analyse : {exc}")

@@ -45,8 +45,10 @@ export default function SessionsPage() {
 
   const load = useCallback(async () => {
     try {
-      const data = await api.sessionHistory(token);
-      setSessions(data || []);
+      // sessionHistory retourne { items, total, page, limit, pages }
+      const result = await api.sessionHistory(token, 1, 100);
+      const data = result?.items || result || [];
+      setSessions(data);
       if (data && data.length > 0 && !selectedSessionId) {
         const active = data.find((s) => s.status === "active");
         setSelectedSessionId(active ? active.id : data[0].id);

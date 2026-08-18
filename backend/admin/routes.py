@@ -24,21 +24,42 @@ def get_stats(
     return crud.get_admin_stats(db=db)
 
 
-@router.get("/users", response_model=List[UserResponse])
+@router.get("/users")
 def list_users(
     role: Optional[str] = None,
     search: Optional[str] = None,
+    page: int = 1,
+    limit: int = 20,
     db: Session = Depends(get_db),
     current_admin: User = Depends(get_current_admin)
 ):
-    """[ADMIN] Liste tous les utilisateurs du système avec filtres par rôle ou recherche textuelle."""
+    """
+    [ADMIN] Liste paginée des utilisateurs avec filtres rôle/recherche.
+    Retourne : { items, total, page, limit, pages }
+    """
+    limit = min(max(1, limit), 100)
+    page  = max(1, page)
+    skip  = (page - 1) * limit
+
     query = db.query(User)
     if role:
         query = query.filter(User.role == role)
     if search:
         pattern = f"%{search}%"
-        query = query.filter((User.full_name.ilike(pattern)) | (User.email.ilike(pattern)))
-    return query.order_by(User.created_at.desc()).all()
+        query = query.filter(
+            (User.full_name.ilike(pattern)) | (User.email.ilike(pattern))
+        )
+
+    total = query.count()
+    items = query.order_by(User.created_at.desc()).offset(skip).limit(limit).all()
+
+    return {
+        "items": items,
+        "total": total,
+        "page":  page,
+        "limit": limit,
+        "pages": max(1, -(-total // limit)),
+    }
 
 
 @router.post("/users", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -76,9 +97,20 @@ async def import_students_csv(
     [ADMIN] Importation massive d'étudiants via un fichier CSV.
     Permet de charger une promotion entière (45+ étudiants) et de les assigner directement à une classe.
     """
-    if not file.filename.endswith(".csv"):
+    # Validation de l'extension
+    if not (file.filename or "").lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Le fichier doit être au format .csv")
 
+    # Validation de la taille (max 2 MB pour un CSV)
+    MAX_CSV_SIZE = 2 * 1024 * 1024
     contents = await file.read()
+    if len(contents) > MAX_CSV_SIZE:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"Fichier CSV trop volumineux. Taille maximale : 2 Mo."
+        )
+    if not contents:
+        raise HTTPException(status_code=400, detail="Le fichier CSV est vide.")
+
     result = crud.bulk_import_students_csv(db=db, csv_bytes=contents, target_class_id=class_id)
     return result

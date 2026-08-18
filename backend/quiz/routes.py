@@ -31,7 +31,11 @@ class QuizSubmitRequest(BaseModel):
     answers: dict  # {question_index: selected_option_index}
 
 
+from pydantic import BaseModel, ConfigDict
+
 class QuizSubmissionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     session_id: UUID
     student_id: UUID
@@ -41,9 +45,6 @@ class QuizSubmissionResponse(BaseModel):
     total: int
     score_pct: float
     submitted_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class QuizSubmitResponse(BaseModel):

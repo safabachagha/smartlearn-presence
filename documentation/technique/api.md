@@ -282,3 +282,37 @@ Paramètre optionnel `?class_id=uuid` pour assigner directement les étudiants �
 |---|---|:---:|:---:|---|
 | `GET` | `/configs` | Oui | `teacher` | Récupérer les paramètres de configuration |
 | `PATCH` | `/configs` | Oui | `teacher` | Mettre à jour un ou plusieurs paramètres |
+
+
+---
+
+## 9. Endpoints Récents & Modules Complémentaires
+
+### Module Authentification (Complément)
+| Méthode | Endpoint | Description | Rôle requis |
+|---|---|---|---|
+| `POST` | `/api/v1/auth/refresh` | Rafraîchissement automatique du token d'accès JWT sans déconnexion | Authentifié (Refresh Token) |
+
+### Module Notifications
+| Méthode | Endpoint | Description | Rôle requis |
+|---|---|---|---|
+| `GET` | `/api/v1/notifications` | Récupère la liste des notifications de l'utilisateur connecté | Tous |
+| `PATCH` | `/api/v1/notifications/{id}/read` | Marque une notification spécifique comme lue | Propriétaire |
+| `PATCH` | `/api/v1/notifications/read-all` | Marque toutes les notifications de l'utilisateur comme lues | Tous |
+
+### Module Réclamations (Claims)
+| Méthode | Endpoint | Description | Rôle requis |
+|---|---|---|---|
+| `POST` | `/api/v1/claims` | Création et envoi d'une réclamation avec ciblage du rôle et destinataire | Tous |
+| `GET` | `/api/v1/claims/my` | Récupère la liste des réclamations émises par l'utilisateur connecté | Tous |
+| `GET` | `/api/v1/claims/teacher` | Récupère les réclamations destinées à l'enseignant connecté | Enseignant |
+| `GET` | `/api/v1/claims/all` | Récupère l'ensemble des réclamations du système | Admin |
+| `PATCH` | `/api/v1/claims/{id}/resolve` | Résout ou rejette une réclamation avec une note explicative | Enseignant, Admin |
+
+### Module Quiz & Évaluations
+| Méthode | Endpoint | Description | Rôle requis |
+|---|---|---|---|
+| `POST` | `/api/v1/rag/quiz` | Génération d'un Quiz QCM de 10 questions via Google Gemini | Enseignant |
+| `POST` | `/api/v1/quiz/{session_id}/submit` | Soumission des réponses du Quiz par l'étudiant et calcul du score/rang | Étudiant |
+| `GET` | `/api/v1/quiz/{session_id}/submissions` | Liste des soumissions et résultats des étudiants pour une séance | Enseignant |
+| `GET` | `/api/v1/quiz/{session_id}/my-submission` | Consultation du score et du rang personnel au Quiz | Étudiant |

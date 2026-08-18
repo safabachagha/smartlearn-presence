@@ -193,3 +193,19 @@ Vous pouvez exercer votre **droit à l'oubli** (Article 17 du RGPD) à tout mome
 3. Confirmer la suppression.
 
 Vos données biométriques sont supprimées immédiatement et définitivement. Votre consentement est automatiquement révoqué. Vous devrez ré-enrôler votre visage pour utiliser à nouveau la reconnaissance faciale.
+
+
+---
+
+### 6. Parcours de Séance Guidé & Nouveautés
+
+1. **Parcours Guidé en 3 Étapes :**
+   - *Étape 1 :* Donnez votre consentement RGPD et enregistrez votre visage (*Espace Étudiant > Empreinte faciale*).
+   - *Étape 2 :* Validez votre présence en début de séance par reconnaissance faciale.
+   - *Étape 3 :* Accédez au cours en direct avec la webcam IA d'engagement active.
+2. **Passage du Quiz (10 Questions) :**
+   - Répondez aux 10 questions du Quiz directement depuis la page de la séance. Votre score et votre rang sont calculés immédiatement à la soumission.
+3. **Téléchargement du Support de Cours :**
+   - Téléchargez en un clic le support officiel (PDF/PPTX) mis à disposition par votre enseignant.
+4. **Envoi de Réclamations :**
+   - En cas de panne matérielle de votre webcam ou de problème de pointage, déposez une réclamation officielle depuis le menu **« Réclamations »**.

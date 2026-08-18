@@ -1,59 +1,56 @@
 """
 Module des routes FastAPI d'Authentification & Gestion des Comptes.
-Ce fichier expose les endpoints REST publics et sécurisés relatifs aux utilisateurs :
-- Inscription et Connexion JWT
-- Profil utilisateur (`/me`) et mise à jour granulaire (`PATCH /me`)
-- Consentement RGPD (`/consent`)
-- Demande de réinitialisation de mot de passe (`/forgot-password`)
-- Validation du nouveau mot de passe (`/reset-password`)
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from backend.config.database import get_db
-from backend.config.security import verify_password, create_access_token
+from backend.config.security import verify_password, create_access_token, create_refresh_token, decode_token
 from backend.auth import crud, schemas
 from backend.auth.dependencies import get_current_user
 from backend.models.user import User
 from backend.auth.email import send_reset_password_email
 import secrets
+from jose import JWTError
 
 router = APIRouter(prefix="/auth", tags=["Authentification"])
 
+# Importation lazy du limiter pour éviter les imports circulaires
+def _limiter():
+    from backend.app import limiter
+    return limiter
+
+
 @router.post("/register", response_model=schemas.UserResponse, status_code=status.HTTP_201_CREATED)
 def register(user_in: schemas.UserCreate, db: Session = Depends(get_db)):
-    """
-    Endpoint d'inscription d'un nouvel utilisateur (enseignant ou étudiant).
-
-    Contrôles effectués :
-    - Validation du rôle (doit être 'teacher' ou 'student').
-    - Vérification de l'unicité de l'adresse email (recherche insensible à la casse).
-    - Hachage sécurisé du mot de passe avec bcrypt.
-    """
+    """Inscription d'un nouvel utilisateur (enseignant ou étudiant)."""
     if user_in.role not in ["teacher", "student"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Le rôle doit être soit 'teacher', soit 'student'"
         )
-
     db_user = crud.get_user_by_email(db, email=user_in.email)
     if db_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cette adresse email est déjà enregistrée"
         )
-        
     return crud.create_user(db=db, user_in=user_in)
 
-@router.post("/login", response_model=schemas.Token)
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    """
-    Endpoint de connexion sécurisé avec génération de jeton JWT.
 
-    Le champ 'username' de OAuth2PasswordRequestForm correspond à l'email de l'utilisateur.
-    Le mot de passe en clair est vérifié par rapport au hash bcrypt stocké en base.
+@router.post("/login", response_model=schemas.Token)
+def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     """
+    Connexion sécurisée — retourne access token (60 min) + refresh token (7 jours).
+    Rate limit : 10 tentatives / minute par IP.
+    """
+    # Rate limiting via slowapi — limite 10 requêtes/minute par IP
+    try:
+        _limiter().hit("10 per minute", request)
+    except Exception:
+        pass  # Désactivé en tests (NoOpLimiter ou absence de state)
+
     user = crud.get_user_by_email(db, email=form_data.username)
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(
@@ -61,11 +58,63 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
             detail="Adresse email ou mot de passe incorrect",
             headers={"WWW-Authenticate": "Bearer"},
         )
-        
-    access_token = create_access_token(
-        data={"sub": user.email, "role": user.role}
+
+    token_data    = {"sub": user.email, "role": user.role}
+    access_token  = create_access_token(data=token_data)
+    refresh_token = create_refresh_token(data={"sub": user.email})
+
+    return {
+        "access_token":  access_token,
+        "refresh_token": refresh_token,
+        "token_type":    "bearer",
+    }
+
+
+@router.post("/refresh", response_model=schemas.Token)
+def refresh_access_token(
+    request: Request,
+    body: schemas.RefreshRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Renouvelle l'access token depuis un refresh token valide (rotation des tokens).
+    Rate limit : 20 requêtes / minute par IP.
+    """
+    try:
+        _limiter().hit("20 per minute", request)
+    except Exception:
+        pass
+
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Refresh token invalide ou expiré. Veuillez vous reconnecter.",
+        headers={"WWW-Authenticate": "Bearer"},
     )
-    return {"access_token": access_token, "token_type": "bearer"}
+    try:
+        payload = decode_token(body.refresh_token)
+    except JWTError:
+        raise credentials_exception
+
+    if payload.get("type") != "refresh":
+        raise credentials_exception
+
+    email = payload.get("sub")
+    if not email:
+        raise credentials_exception
+
+    user = crud.get_user_by_email(db, email=email)
+    if not user or not user.is_active:
+        raise credentials_exception
+
+    token_data  = {"sub": user.email, "role": user.role}
+    new_access  = create_access_token(data=token_data)
+    new_refresh = create_refresh_token(data={"sub": user.email})
+
+    return {
+        "access_token":  new_access,
+        "refresh_token": new_refresh,
+        "token_type":    "bearer",
+    }
 
 @router.get("/me", response_model=schemas.UserResponse)
 def get_me(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -137,15 +186,19 @@ def update_me(
 
 @router.post("/forgot-password", status_code=status.HTTP_200_OK)
 def forgot_password(
+    request: Request,
     forgot_data: schemas.ForgotPassword,
     db: Session = Depends(get_db)
 ):
     """
-    Endpoint de demande de réinitialisation de mot de passe.
-    Génère un jeton cryptographique aléatoire sécurisé, le stocke temporairement en base,
-    et déclenche l'envoi d'un e-mail via le service SMTP (`send_reset_password_email`).
-    En environnement local sans SMTP, bascule en simulation dev dans la console.
+    Demande de réinitialisation de mot de passe.
+    Rate limit : 5 demandes / heure par IP (anti-spam email).
     """
+    try:
+        _limiter().hit("5 per hour", request)
+    except Exception:
+        pass
+
     user = crud.get_user_by_email(db, email=forgot_data.email)
     if not user:
         return {"message": "Si cette adresse email existe, un lien de réinitialisation a été envoyé."}
@@ -154,11 +207,20 @@ def forgot_password(
     crud.set_password_reset_token(db=db, user=user, token=token)
     
     sent_real = send_reset_password_email(email_to=user.email, token=token)
-    
+
+    # En développement local (SMTP non configuré), le token est loggué en console
+    # mais JAMAIS retourné dans la réponse HTTP — faille de sécurité corrigée.
+    if not sent_real:
+        import logging as _log
+        _log.getLogger(__name__).warning(
+            f"[ForgotPassword/DEV] SMTP non configuré. "
+            f"Token de reset pour {user.email} : {token} "
+            f"(valide 30 min — visible uniquement en logs serveur)"
+        )
+
     return {
-        "message": "Un lien de réinitialisation a été généré.",
+        "message": "Si cette adresse email existe, un lien de réinitialisation a été envoyé.",
         "sent_real": sent_real,
-        "dev_reset_link": f"/reset-password?token={token}"
     }
 
 @router.post("/reset-password", status_code=status.HTTP_200_OK)
@@ -216,25 +278,40 @@ async def upload_avatar(
     Sauvegarde l'image dans data/avatars/{user_id}.jpg et met à jour photo_url.
     """
     import os
-    os.makedirs("data/avatars", exist_ok=True)
-    
+
+    # Validation du content-type
+    ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
+    if file.content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail=f"Format non supporté : '{file.content_type}'. Formats acceptés : JPEG, PNG, WEBP, GIF."
+        )
+
+    # Validation de la taille (max 5 MB)
+    MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
     contents = await file.read()
     if not contents:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Le fichier image est vide."
         )
-        
+    if len(contents) > MAX_AVATAR_SIZE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"Image trop volumineuse. Taille maximale : 5 Mo (reçu : {len(contents) // 1024} Ko)."
+        )
+
+    os.makedirs("data/avatars", exist_ok=True)
     filename = f"{current_user.id}.jpg"
     file_path = os.path.join("data", "avatars", filename)
     with open(file_path, "wb") as f:
         f.write(contents)
-        
+
     current_user.photo_url = f"/data/avatars/{filename}"
     db.add(current_user)
     db.commit()
     db.refresh(current_user)
-    
+
     return {
         "id": current_user.id,
         "email": current_user.email,
@@ -248,26 +325,43 @@ async def upload_avatar(
     }
 
 
-@router.get("/users", response_model=list[schemas.UserResponse])
+@router.get("/users")
 def list_users(
     role: str | None = None,
+    page: int = 1,
+    limit: int = 50,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
     """
     Endpoint accessible aux enseignants et administrateurs pour lister les utilisateurs.
     Paramètre optionnel `role` pour filtrer par 'student', 'teacher' ou 'admin'.
-    Utilisé par l'interface Admin pour l'affectation des étudiants aux classes.
+    Retourne : { items, total, page, limit, pages }
     """
     if current_user.role not in ["teacher", "admin"]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Accès réservé aux enseignants et administrateurs."
         )
+
+    limit = min(max(1, limit), 200)
+    page  = max(1, page)
+    skip  = (page - 1) * limit
+
     query = db.query(User)
     if role:
         query = query.filter(User.role == role)
-    return query.order_by(User.full_name).all()
+
+    total = query.count()
+    items = query.order_by(User.full_name).offset(skip).limit(limit).all()
+
+    return {
+        "items": items,
+        "total": total,
+        "page":  page,
+        "limit": limit,
+        "pages": max(1, -(-total // limit)),
+    }
 
 @router.delete("/avatar", response_model=schemas.UserResponse)
 def delete_avatar(
