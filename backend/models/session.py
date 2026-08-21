@@ -39,6 +39,7 @@ class Session(Base):
 
     # Paramètres de la séance
     anonymization_enabled = Column(Boolean, default=False)  # Anonymisation des visages activée
+    teams_url = Column(String(500), nullable=True)          # Lien de visioconférence Teams / Meet
 
     # Relations ORM
     teacher = relationship("User", back_populates="sessions", foreign_keys=[teacher_id])

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File,
 from sqlalchemy.orm import Session
 from uuid import UUID
 from datetime import datetime
-from typing import Optional
+from typing import Optional, List
 from pydantic import BaseModel
 from backend.config.database import get_db
 from backend.auth.dependencies import get_current_teacher, get_current_student, get_current_user
@@ -474,3 +474,69 @@ async def join_session(
         "precision": similarity_score
     }
 
+
+
+# ── Extension 1 : Comparaison Analytique Entre Séances ─────────────────────────
+
+class SessionCompareRequest(BaseModel):
+    session_ids: List[UUID]
+
+
+@router.post("/compare")
+def compare_sessions(
+    body: SessionCompareRequest,
+    db: Session = Depends(get_db),
+    current_teacher: User = Depends(get_current_teacher)
+):
+    """[ENSEIGNANT] Compare les statistiques d'engagement et de présence entre plusieurs séances."""
+    from backend.engagement.crud import get_session_engagement_stats, get_session_alerts
+    from backend.models.quiz_submission import QuizSubmission
+    from sqlalchemy import func
+
+    results = []
+    for sid in body.session_ids:
+        sess = db.query(SessionModel).filter(SessionModel.id == sid).first()
+        if not sess:
+            continue
+        stats = get_session_engagement_stats(db=db, session_id=sid)
+        alerts = get_session_alerts(db=db, session_id=sid)
+        
+        # Quiz stats
+        avg_quiz = db.query(func.avg(QuizSubmission.score_pct)).filter(QuizSubmission.session_id == sid).scalar()
+
+        results.append({
+            "session_id": str(sess.id),
+            "title": sess.title,
+            "status": sess.status,
+            "started_at": sess.started_at.isoformat() if sess.started_at else None,
+            "presence_rate": stats.get("presence_rate", 0.0),
+            "global_engagement_score": stats.get("global_engagement_score", 0.0),
+            "gaze_focused_rate": stats.get("gaze_focused_rate", 0.0),
+            "positive_expression_rate": stats.get("positive_expression_rate", 0.0),
+            "alerts_count": len(alerts),
+            "quiz_avg_score": round(float(avg_quiz), 1) if avg_quiz is not None else None,
+            "sample_count": stats.get("sample_count", 0),
+        })
+
+    return {"sessions": results}
+
+
+# ── Extension 3 : Anonymisation des Visages (Flou RGPD) ────────────────────────
+
+@router.patch("/{session_id}/toggle-anonymization")
+def toggle_anonymization(
+    session_id: UUID,
+    db: Session = Depends(get_db),
+    current_teacher: User = Depends(get_current_teacher)
+):
+    """[ENSEIGNANT] Active ou désactive l'anonymisation des visages (flou RGPD)."""
+    sess = db.query(SessionModel).filter(SessionModel.id == session_id, SessionModel.teacher_id == current_teacher.id).first()
+    if not sess:
+        raise HTTPException(status_code=404, detail="Séance introuvable.")
+    sess.anonymization_enabled = not bool(sess.anonymization_enabled)
+    db.commit()
+    return {
+        "success": True,
+        "anonymization_enabled": sess.anonymization_enabled,
+        "message": f"Mode anonymat {'activé' if sess.anonymization_enabled else 'désactivé'}."
+    }

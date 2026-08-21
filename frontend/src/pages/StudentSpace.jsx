@@ -43,7 +43,7 @@ export default function StudentSpace() {
 
   return (
     <Layout title="Espace étudiant" breadcrumb="Rejoindre un cours &amp; RGPD">
-      <div className="flex rounded-lg border border-line p-1 mb-6 bg-sidebar w-fit">
+      <div className="flex rounded-lg border border-line p-1 mb-6 bg-sidebar w-full sm:w-fit overflow-x-auto">
         {[["join", "Rejoindre un cours", Rocket], ["rgpd", "Empreinte faciale & RGPD", Lock]].map(
           ([key, label, Icon]) => (
             <button

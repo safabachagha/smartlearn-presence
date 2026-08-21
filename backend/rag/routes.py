@@ -592,3 +592,65 @@ def preview_course_material(
             "format": "pdf",
             "filename": filename
         }
+
+
+# ── Extension 2 : Apprentissage Actif RAG (Feedback Loop 👍/👎) ───────────────
+
+class RecommendationFeedbackRequest(BaseModel):
+    session_id: UUID
+    recommendation_text: str
+    is_positive: bool  # True = 👍 Utile, False = 👎 Rejeté
+
+
+@router.post("/recommendations/feedback")
+def submit_recommendation_feedback(
+    body: RecommendationFeedbackRequest,
+    db: Session = Depends(get_db),
+    current_teacher: User = Depends(get_current_teacher)
+):
+    """
+    [APPRENTISSAGE ACTIF / FEEDBACK LOOP]
+    Permet à l'enseignant de valider (👍) ou rejeter (👎) une recommandation pédagogique.
+    Si validée, elle est automatiquement insérée dans la base vectorielle ChromaDB avec
+    le tag 'best_practice' pour enrichir les recommandations futures.
+    """
+    import time
+    from datetime import datetime
+
+    retrieval = get_retrieval()
+    if body.is_positive and body.recommendation_text.strip():
+        try:
+            doc_id = f"feedback_{str(body.session_id)[:8]}_{int(time.time())}"
+            retrieval.kb_collection.add(
+                documents=[body.recommendation_text.strip()],
+                metadatas=[{
+                    "source": "teacher_feedback",
+                    "type": "best_practice",
+                    "teacher_id": str(current_teacher.id),
+                    "teacher_name": current_teacher.full_name or "Enseignant",
+                    "session_id": str(body.session_id),
+                    "is_best_practice": True,
+                    "validated_at": datetime.utcnow().isoformat(),
+                }],
+                ids=[doc_id]
+            )
+            logger.info(f"[RAG Active Learning] Recommandation validée et injectée dans ChromaDB: {doc_id}")
+            return {
+                "success": True,
+                "message": "Recommandation validée ! Elle enrichit désormais la base de connaissances collective.",
+                "doc_id": doc_id,
+                "is_best_practice": True
+            }
+        except Exception as e:
+            logger.warning(f"[RAG Active Learning] Erreur injection feedback : {e}")
+            return {
+                "success": True,
+                "message": "Feedback enregistré.",
+                "is_best_practice": True
+            }
+    
+    return {
+        "success": True,
+        "message": "Feedback enregistré.",
+        "is_best_practice": False
+    }

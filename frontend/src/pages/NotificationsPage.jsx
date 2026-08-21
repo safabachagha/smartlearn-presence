@@ -85,8 +85,8 @@ export default function NotificationsPage() {
   const filtered = notifications.filter((n) => (filter === "unread" ? !n.is_read : true));
 
   return (
-    <Layout>
-      <div className="p-6 max-w-5xl mx-auto space-y-6">
+    <Layout title="Notifications" breadcrumb="Vos alertes et messages">
+      <div className="max-w-5xl mx-auto space-y-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>

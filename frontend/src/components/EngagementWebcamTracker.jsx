@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, memo } from "react";
 import {
-  Activity, AlertOctagon, ScanFace, Eye, Brain, WifiOff, TrendingUp, CheckCircle2, ShieldAlert
+  Activity, AlertOctagon, ScanFace, Eye, Brain, WifiOff, TrendingUp, CheckCircle2, ShieldAlert, Shield
 } from "lucide-react";
 import { api } from "../lib/api";
 
@@ -96,8 +96,10 @@ function EngagementWebcamTrackerComponent({ sessionId, token, onHistoryChange })
   const [cameraError, setCameraError] = useState(false);
   const [metrics, setMetrics] = useState(null);
   const [alertActive, setAlertActive] = useState(false);
+  const [alertDismissed, setAlertDismissed] = useState(false);
   const [history, setHistory] = useState([]);
   const [frameCount, setFrameCount] = useState(0);
+  const [isAnonymized, setIsAnonymized] = useState(false);
 
   useEffect(() => {
     let stream = null;
@@ -140,10 +142,22 @@ function EngagementWebcamTrackerComponent({ sessionId, token, onHistoryChange })
           canvas.width = 320; canvas.height = 240;
           const ctx = canvas.getContext("2d");
           ctx.drawImage(videoRef.current, 0, 0, 320, 240);
+          // Détection automatique : WebP si supporté, sinon fallback JPEG
+          const isWebPSupported = (() => {
+            try {
+              return canvas.toDataURL("image/webp").startsWith("data:image/webp");
+            } catch {
+              return false;
+            }
+          })();
+          const mimeType = isWebPSupported ? "image/webp" : "image/jpeg";
+          const fileExt = isWebPSupported ? "webp" : "jpg";
+          const quality = isWebPSupported ? 0.75 : 0.85;
+
           canvas.toBlob(async (blob) => {
             if (!blob || isSending) return;
             isSending = true;
-            const f = new File([blob], `frame-${Date.now()}.jpg`, { type: "image/jpeg" });
+            const f = new File([blob], `frame-${Date.now()}.${fileExt}`, { type: mimeType });
             try {
               console.log("[Tracker] Envoi frame à /engagement/frame, session:", sessionId);
               const res = await api.sendEngagementFrame(sessionId, f, token);
@@ -153,7 +167,11 @@ function EngagementWebcamTrackerComponent({ sessionId, token, onHistoryChange })
                 if (res.service_down) {
                   setAlertActive(false);
                 } else {
-                  setAlertActive((res.alert_triggered || (res.engagement_level <= 1 && res.temporal_ready)) ?? false);
+                  // Une fois déclenchée, l'alerte reste visible jusqu'à ce que l'étudiant la ferme
+                  if (res.alert_triggered) {
+                    setAlertActive(true);
+                    setAlertDismissed(false);
+                  }
                 }
                 setFrameCount((c) => c + 1);
                 if (!res.service_down && res.engagement_score !== null && res.engagement_score !== undefined) {
@@ -170,7 +188,7 @@ function EngagementWebcamTrackerComponent({ sessionId, token, onHistoryChange })
             } finally {
               isSending = false;
             }
-          }, "image/jpeg", 0.85);
+          }, mimeType, quality);
         }, 5000);
       } catch (err) {
         console.error("Erreur acces webcam:", err);
@@ -207,7 +225,7 @@ function EngagementWebcamTrackerComponent({ sessionId, token, onHistoryChange })
 
   const gaugeColor = score !== null ? engagementColor(score) : "#94a3b8";
   const gaugeLabel = score !== null ? engagementLabel(score) : "En attente de données";
-  const nearThreshold = score !== null && score >= 60 && score < 67;
+  const nearThreshold = score !== null && score >= 50 && score < 57;
 
   const emotionEmojis = {
     happy: "😊", neutral: "😐", surprise: "😲", anger: "😠",
@@ -231,15 +249,22 @@ function EngagementWebcamTrackerComponent({ sessionId, token, onHistoryChange })
       )}
 
       {/* Bannière Alerte Critique (seulement si IA en ligne) */}
-      {alertActive && !metrics?.service_down && (
-        <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-red-50 to-rose-100 border border-red-200 p-4 shadow-sm animate-pulse">
+      {alertActive && !alertDismissed && !metrics?.service_down && (
+        <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-r from-red-50 to-rose-100 border border-red-200 p-4 shadow-sm">
           <AlertOctagon size={24} className="text-red-600 shrink-0" />
           <div className="flex-1">
             <p className="text-sm font-extrabold text-red-800">⚠️ Alerte Baisse d'Attention Prolongée</p>
             <p className="text-xs text-red-600 mt-0.5">
-              Votre score est maintenu sous 60% depuis 5 minutes. Une notification a été transmise à l'enseignant.
+              Votre score est resté sous 50% pendant 5 minutes. Une notification a été transmise à l'enseignant.
             </p>
           </div>
+          <button
+            onClick={() => setAlertDismissed(true)}
+            className="shrink-0 text-red-400 hover:text-red-700 transition-colors p-1 rounded-lg hover:bg-red-100"
+            title="Fermer"
+          >
+            ✕
+          </button>
         </div>
       )}
 
@@ -248,7 +273,7 @@ function EngagementWebcamTrackerComponent({ sessionId, token, onHistoryChange })
         <div className="flex items-center gap-3 rounded-2xl bg-amber-50/90 border border-amber-200 p-3.5 shadow-sm">
           <ShieldAlert size={20} className="text-amber-600 shrink-0" />
           <p className="text-xs font-semibold text-amber-800">
-            Zone de vigilance : Votre score ({score?.toFixed(1)}%) se rapproche du seuil d'alerte (60%). Réorientez votre regard vers le cours.
+            Zone de vigilance : Votre score ({score?.toFixed(1)}%) se rapproche du seuil d'alerte (50%). Réorientez votre regard vers le cours.
           </p>
         </div>
       )}
@@ -258,7 +283,7 @@ function EngagementWebcamTrackerComponent({ sessionId, token, onHistoryChange })
         
         {/* COLONNE GAUCHE : WEBCAM VIDEO + CASE NIVEAU D'ATTENTION EN DESSOUS */}
         <div className="flex flex-col gap-3">
-          <div className="relative w-full h-[230px] rounded-2xl bg-slate-950 overflow-hidden shadow-md border-2 transition-all duration-500"
+          <div className="relative w-full h-[200px] sm:h-[230px] rounded-2xl bg-slate-950 overflow-hidden shadow-md border-2 transition-all duration-500"
             style={{ borderColor: gaugeColor }}>
             
             {cameraError ? (
@@ -275,7 +300,7 @@ function EngagementWebcamTrackerComponent({ sessionId, token, onHistoryChange })
               </div>
             ) : (
               <>
-                <video ref={videoRef} muted playsInline className="h-full w-full object-cover -scale-x-100" />
+                <video ref={videoRef} muted playsInline className={`h-full w-full object-cover -scale-x-100 transition-all duration-300 ${isAnonymized ? "filter blur-md" : ""}`} />
                 {/* Coins de cadrage */}
                 <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-indigo-400/80 rounded-tl-sm pointer-events-none" />
                 <div className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-indigo-400/80 rounded-tr-sm pointer-events-none" />
@@ -303,8 +328,21 @@ function EngagementWebcamTrackerComponent({ sessionId, token, onHistoryChange })
             </span>
           </div>
 
-          {/* Mini info d'analyse */}
-          <div className="flex items-center justify-between text-[11px] text-slate-500 px-1 font-medium">
+          {/* Mini info d'analyse & Toggle Flou RGPD */}
+          <div className="flex items-center justify-between text-[11px] text-slate-500 px-1 font-medium flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setIsAnonymized(!isAnonymized)}
+              title="Flouter le visage affiché pour respecter la vie privée (l'IA calcule en mémoire)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border transition-all ${
+                isAnonymized
+                  ? "bg-purple-100 text-purple-800 border-purple-300"
+                  : "bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200"
+              }`}
+            >
+              <Shield size={11} className={isAnonymized ? "text-purple-600" : "text-slate-400"} />
+              {isAnonymized ? "🎭 Flou actif" : "Masquer visage"}
+            </button>
             <span>Fréquence d'analyse : <b>1 mesure / 5s</b></span>
             {frameCount > 0 && (
               <span className="bg-indigo-50 text-indigo-700 font-bold px-2.5 py-0.5 rounded-full border border-indigo-100">
@@ -317,7 +355,7 @@ function EngagementWebcamTrackerComponent({ sessionId, token, onHistoryChange })
         {/* COLONNE DROITE : DASHBOARD DE MESURES & HISTORIQUE CARRÉS COLORÉS */}
         <div className="flex flex-col justify-between gap-5 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
           
-          <div className="flex flex-col sm:flex-row items-center gap-6 pb-2">
+          <div className="flex flex-col items-center gap-5 pb-2 sm:flex-row sm:items-start sm:gap-6">
             {/* Jauge ronde globale */}
             <div className="flex flex-col items-center">
               <CircularGauge score={score ?? 0} size={125} strokeWidth={11} color={gaugeColor} />
@@ -336,40 +374,40 @@ function EngagementWebcamTrackerComponent({ sessionId, token, onHistoryChange })
 
               {/* Visage Détecté */}
               <div className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <span className="flex items-center gap-2 font-semibold text-slate-700">
+                <span className="flex items-center gap-2 font-semibold text-slate-700 shrink-0">
                   <ScanFace size={15} className="text-indigo-500" /> Visage détecté
                 </span>
-                <span className="font-extrabold text-slate-900">
+                <span className="font-extrabold text-slate-900 text-right">
                   {metrics?.presence_score !== undefined ? `${Math.round(metrics.presence_score * 100)}%` : "—"}
                 </span>
               </div>
 
               {/* Regard & Alignement Écran */}
               <div className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <span className="flex items-center gap-2 font-semibold text-slate-700">
+                <span className="flex items-center gap-2 font-semibold text-slate-700 shrink-0">
                   <Eye size={15} className="text-sky-500" /> Direction du Regard
                 </span>
                 {metrics?.gaze && (metrics?.presence_score ?? 0) > 0.05 ? (
-                  <span className={`font-bold px-2 py-0.5 rounded-md ${metrics.gaze.on_screen ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>
+                  <span className={`font-bold px-2 py-0.5 rounded-md text-right ${metrics.gaze.on_screen ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>
                     {metrics.gaze.on_screen ? "✅ Sur l'écran" : "⚠️ Détourné"}
                   </span>
                 ) : (
-                  <span className="font-semibold text-slate-400">— Non mesurable</span>
+                  <span className="font-semibold text-slate-400 text-right">— Non mesurable</span>
                 )}
               </div>
 
               {/* Émotion Dominante */}
               <div className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                <span className="flex items-center gap-2 font-semibold text-slate-700">
+                <span className="flex items-center gap-2 font-semibold text-slate-700 shrink-0">
                   <Brain size={15} className="text-purple-500" /> Émotion Dominante
                 </span>
                 {emotion ? (
-                  <span className="font-bold text-slate-800 capitalize flex items-center gap-1.5">
+                  <span className="font-bold text-slate-800 capitalize flex items-center gap-1.5 text-right">
                     <span>{emotionEmoji}</span>
-                    <span>{emotion.dominant === "neutral" ? "Neutre / Concentré" : emotion.dominant}</span>
+                    <span>{emotion.dominant === "neutral" ? "Neutre" : emotion.dominant}</span>
                   </span>
                 ) : (
-                  <span className="font-semibold text-slate-400">—</span>
+                  <span className="font-semibold text-slate-400 text-right">—</span>
                 )}
               </div>
             </div>

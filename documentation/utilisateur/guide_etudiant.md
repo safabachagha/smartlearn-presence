@@ -1,16 +1,26 @@
 ﻿# Guide Étudiant — SmartLearn-Presence
 
-Ce guide couvre toutes les fonctionnalités accessibles aux étudiants : connexion, consentement RGPD, enrôlement facial, validation de présence, suivi d'engagement, consultation des séances et participation aux quiz.
+Ce guide couvre toutes les fonctionnalités accessibles aux étudiants : connexion depuis n'importe quel appareil (PC, mobile, tablette), consentement RGPD, enrôlement facial, validation de présence, accès à Microsoft Teams, suivi d'engagement, anonymisation du visage, consultation des séances et participation aux quiz.
 
 ---
 
 ## 1. Se connecter
 
-1. Ouvrir **http://localhost:5173** dans un navigateur (Chrome ou Firefox recommandés).
+### Depuis un PC
+
+1. Ouvrir l'URL de l'application dans Chrome ou Firefox.
 2. Saisir votre email et mot de passe.
 3. Cliquer sur **"Se connecter"**.
 
-Vous êtes automatiquement redirigé vers l'**Espace étudiant** (`/espace-etudiant`).
+### Depuis un mobile ou une tablette
+
+L'application est **entièrement accessible depuis votre téléphone ou tablette** dans le navigateur mobile — sans installation d'application.
+
+1. Ouvrir **Chrome** (Android) ou **Safari** (iPhone/iPad).
+2. Saisir l'URL de l'application.
+3. Se connecter normalement.
+
+> Pour une meilleure expérience mobile, vous pouvez ajouter l'application à votre écran d'accueil : dans Chrome → menu ⋮ → "Ajouter à l'écran d'accueil" / dans Safari → icône partage → "Sur l'écran d'accueil".
 
 > Si vous avez oublié votre mot de passe, cliquer sur **"Mot de passe oublié ?"** et suivre les instructions reçues par email.
 
@@ -18,7 +28,7 @@ Vous êtes automatiquement redirigé vers l'**Espace étudiant** (`/espace-etudi
 
 ## 2. Espace étudiant — Vue d'ensemble
 
-L'espace étudiant comporte deux onglets accessibles en haut de la page :
+L'espace étudiant comporte deux onglets :
 
 | Onglet | Description |
 |---|---|
@@ -29,183 +39,204 @@ L'espace étudiant comporte deux onglets accessibles en haut de la page :
 
 ## 3. Consentement RGPD (étape obligatoire)
 
-Avant toute utilisation de la reconnaissance faciale, vous devez accorder votre consentement.
+Avant toute utilisation de la reconnaissance faciale :
 
 1. Aller dans l'onglet **"Empreinte faciale & RGPD"**.
-2. Lire la politique de confidentialité affichée.
-3. Activer le **toggle** sous la mention *"J'accepte que mon visage soit analysé et converti en signature biométrique chiffrée"*.
+2. Lire la politique de confidentialité.
+3. Activer le **toggle** sous *"J'accepte que mon visage soit analysé et converti en signature biométrique chiffrée"*.
 
 Le statut passe à **"Accordé"** (badge vert).
 
 **Vos droits :**
-- Vous pouvez révoquer ce consentement à tout moment en désactivant le toggle.
-- En cas de révocation, votre empreinte faciale est **supprimée automatiquement et définitivement**.
-- Vous pouvez exercer votre **droit à l'oubli** (RGPD Art. 17) depuis ce même onglet.
+- Révoquer le consentement à tout moment → empreinte supprimée automatiquement.
+- Exercer votre **droit à l'oubli** (RGPD Art. 17) depuis ce même onglet.
 
 ---
 
 ## 4. Enrôler son visage (une seule fois)
 
-Après avoir accordé le consentement, une section **"Enrôlement de votre visage de référence"** apparaît.
+1. Aller dans l'onglet **"Empreinte faciale & RGPD"**.
+2. Cliquer sur **"Prendre une photo"** (ou uploader une image).
+3. Placer votre visage dans le cadre — bien éclairé, face à la caméra.
+4. Cliquer sur **"Capturer"** puis **"✓ Enregistrer mon visage"**.
 
-1. Cliquer sur **"Prendre une photo"** (ou uploader une image depuis votre appareil).
-2. Placer votre visage dans le cadre — bien éclairé, face à la caméra, sans objet occultant.
-3. Cliquer sur **"Capturer"** pour prendre la photo.
-4. Vérifier la photo et cliquer sur **"✓ Enregistrer mon visage"**.
-5. Un écran de confirmation s'affiche : votre visage est enregistré et chiffré.
-
-> L'enrôlement est à faire **une seule fois**. Si vous souhaitez mettre à jour votre empreinte (changement de look, lunettes...), supprimez-la d'abord puis ré-enrôlez-vous.
-
-**Conseils pour un bon enrôlement :**
-- Choisissez une pièce bien éclairée avec la lumière devant vous (pas derrière).
-- Regardez directement la caméra.
-- N'utilisez pas de filtre ou d'effet sur la caméra.
+> L'enrôlement est à faire **une seule fois**. Conseil : choisissez une pièce bien éclairée, regardez directement la caméra, sans filtre.
 
 ---
 
-## 5. Rejoindre un cours (valider sa présence)
+## 5. Rejoindre un cours — Parcours en 3 étapes
 
-Quand un enseignant lance une séance, un **point rouge clignotant** apparaît sur le lien "Rejoindre un cours" dans la sidebar — c'est le signal qu'un cours est en cours.
+### Vue selon votre état dans la séance
 
-1. Aller dans l'onglet **"Rejoindre un cours"**.
-2. Sélectionner la séance active dans le menu déroulant.
-3. Cliquer sur **"Prendre une photo"** et placer votre visage dans le cadre.
-4. Vérifier la photo et cliquer sur **"✓ Valider ma présence"**.
+#### Étape 1 — Empreinte ou consentement manquant
 
-Le système compare votre visage avec l'empreinte de référence et affiche le résultat :
+Un bandeau orange vous guide vers l'onglet RGPD pour compléter votre profil biométrique.
 
-- **Succès** — *"Présence validée avec succès ! (Score: 82.4% | Latence: 1.15s)"*
-- **Échec** — message d'erreur indiquant le score obtenu et les conseils pour réessayer
+Le bouton Teams est **verrouillé** : `[🔒 Teams verrouillé (Validation requise)]`
 
-> Une fois la présence validée, la section se transforme en confirmation verte. Vous ne pouvez pas valider deux fois la même séance.
+#### Étape 2 — Présence non encore validée
+
+La webcam s'active pour la reconnaissance faciale.
+
+1. Placer votre visage dans le cadre de capture.
+2. Cliquer sur **"Valider ma présence"**.
+
+Résultats possibles :
+- ✅ **Succès** — *"Présence validée ! (Score: 82.4%)"*
+- ❌ **Échec** — score trop bas, essayez dans un meilleur éclairage
+
+Une fois validé, le passage à l'étape 3 est automatique.
+
+#### Étape 3 — Présence validée (cours en direct)
+
+- La **webcam d'engagement IA** s'active automatiquement.
+- Le bouton Teams se **déverrouille** : `[📹 Rejoindre la réunion Teams]`
+- Vos métriques d'attention s'affichent en temps réel.
 
 ---
 
-## 6. Suivi d'engagement en direct
+## 6. Accéder à Microsoft Teams (gating biométrique)
 
-Après avoir validé votre présence, un bouton **"Aller à Mon engagement →"** apparaît. Cliquer dessus ouvre la page d'engagement (`/engagement`).
+Si votre enseignant a associé un lien Teams à la séance, le bouton **[📹 Rejoindre la réunion Teams]** apparaît **uniquement après validation de votre présence**.
 
-### Tracker webcam en direct
+**Fonctionnement :**
 
-Si une séance est active, un composant webcam démarre automatiquement. Il capture une photo de votre visage toutes les **5 secondes** et calcule votre score d'engagement en temps réel.
-
-Le graphique se met à jour à chaque mesure et affiche :
-- Votre **score d'engagement** instantané (0–100)
-- L'**évolution** depuis le début de la séance
-- Une ligne rouge marquant le **seuil d'alerte à 60%**
-
-> Votre webcam est utilisée uniquement pour calculer des scores numériques. Aucune vidéo n'est enregistrée ni stockée.
-
-### Vos métriques personnelles
-
-| Métrique | Description |
+| État | Bouton affiché |
 |---|---|
-| Score moyen global | Moyenne de tous vos scores depuis le début |
-| Rang dans la classe | Votre position parmi les étudiants de la classe |
-| Tendance | Évolution par rapport à la dernière séance |
+| Présence NON validée | `[🔒 Teams verrouillé (Validation requise)]` — désactivé |
+| Présence validée | `[📹 Rejoindre la réunion Teams]` — actif, ouvre Teams dans un nouvel onglet |
+
+> **Important :** Après avoir cliqué sur le bouton Teams, gardez l'onglet SmartLearn ouvert. La webcam d'engagement continue d'analyser votre attention en tâche de fond pendant que vous êtes dans la réunion Teams.
 
 ---
 
-## 7. Mes cours — Navigation
+## 7. Suivi d'engagement en direct
 
-La sidebar affiche la section **"Mes Cours"** avec la liste de tous les cours de votre classe. Un badge **LIVE** animé signale les cours ayant une séance active.
+### Tracker webcam
 
-Cliquer sur un cours ouvre la **page du cours** avec toutes ses séances sous forme de cartes.
+Pendant la séance, une frame est capturée et analysée toutes les **5 secondes**. L'interface affiche :
 
-### Lire les cartes de séance
+- **Score d'engagement** instantané (0–100) avec jauge circulaire colorée
+- **Visage détecté** : pourcentage de présence
+- **Direction du regard** : Sur l'écran ✅ ou Détourné ⚠️
+- **Émotion dominante** : neutre, happy, surprise...
+- **Historique** des 20 dernières mesures (barres colorées)
+- **Niveau d'attention** : Excellente / Bonne / Moyenne / Faible / Critique
+
+### Alerte de baisse d'attention
+
+Si votre score reste **en dessous de 50% pendant 5 minutes consécutives**, un banner rouge s'affiche :
+
+```
+⚠️ Alerte Baisse d'Attention Prolongée
+Votre score est resté sous 50% pendant 5 minutes.
+Une notification a été transmise à l'enseignant.
+```
+
+Ce banner reste affiché jusqu'à ce que vous le fermiez manuellement (bouton ✕). Il ne disparaît pas automatiquement.
+
+> Pour faire disparaître l'alerte : regardez vers l'écran, assurez-vous que votre visage est bien visible et bien éclairé.
+
+---
+
+## 8. Anonymiser son visage (Flou RGPD)
+
+Pendant la séance, vous pouvez activer un **flou visuel** sur votre webcam pour masquer votre apparence à l'écran, sans interrompre l'analyse IA.
+
+Cliquer sur le bouton **"Masquer visage"** sous la webcam :
+
+- **Flou désactivé** : votre visage est visible normalement
+- **Flou actif** : `[🎭 Flou actif]` — votre visage est flouté sur votre écran
+
+> **Note importante :** Le flou est uniquement visuel (sur votre écran). L'IA continue d'analyser les frames originales pour calculer votre score d'engagement. Vos scores ne sont donc pas affectés.
+
+---
+
+## 9. Mes cours — Navigation
+
+La sidebar affiche **"Mes Cours"** avec un badge **LIVE** animé pour les cours avec une séance active.
+
+### Cartes de séance
 
 | Élément | Description |
 |---|---|
-| Puce colorée | Rouge = terminée, Verte = en direct, Grise = en attente |
-| Titre | Nom de la séance |
-| Badge résumé | Résumé disponible (si publié par l'enseignant) |
-| Badge quiz | Quiz disponible (si publié par l'enseignant) |
-| Bouton Accéder | Ouvre la page détail de la séance |
+| 🔴 Point rouge | Séance terminée |
+| 🟢 Point vert | Séance en direct |
+| ⏳ Point gris | Séance en attente |
+| Badge résumé | Résumé disponible |
+| Badge quiz | Quiz disponible |
 
 ---
 
-## 8. Page détail d'une séance
-
-Cliquer sur **"Accéder"** ouvre la page complète d'une séance terminée. Elle contient jusqu'à 4 sections selon ce que l'enseignant a publié.
+## 10. Page détail d'une séance
 
 ### Support de cours
 
-Si le support a été publié, le nom du fichier est affiché. Contacter votre enseignant pour accéder au fichier complet.
+Nom du fichier publié par l'enseignant — téléchargeable directement.
 
 ### Résumé du cours
 
-Le résumé généré automatiquement par l'IA est structuré en trois parties :
-- Vue d'ensemble et objectifs du cours
-- Notions fondamentales et définitions clés
-- Synthèse et points essentiels à retenir
+Résumé IA structuré en 3 parties :
+- 📖 Vue d'ensemble et objectifs
+- 💡 Notions fondamentales
+- 🎯 Points à retenir
 
-Cliquer sur l'en-tête **"Résumé du cours"** pour déplier ou replier la section.
+Cliquer sur l'en-tête pour déplier/replier.
 
-### Quiz QCM
+### Quiz QCM (10 questions)
 
-Si le quiz est publié, une interface interactive s'affiche avec les questions.
+1. Cliquer sur chaque réponse pour la sélectionner.
+2. Cliquer sur **"Valider mes réponses (X/Y)"**.
+3. Les corrections s'affichent : bonnes réponses en vert, erreurs en rouge avec explication.
+4. Score, rang et horodatage affichés immédiatement.
 
-**Comment répondre :**
-1. Lire chaque question et cliquer sur la réponse qui vous semble correcte.
-2. Une fois toutes les questions répondues, le bouton **"Valider mes réponses"** s'active.
-3. Cliquer sur **"Valider mes réponses (X/Y)"** pour soumettre.
-4. Les bonnes réponses s'affichent en vert, vos erreurs en rouge, avec une explication pour chaque question.
-5. Votre score, votre rang et l'horodatage de soumission sont affichés.
-
-> Vous pouvez resoumettre le quiz autant de fois que vous le souhaitez. Seule la dernière soumission est conservée.
+> Vous pouvez resoumettre le quiz — seule la dernière soumission est conservée.
 
 ### Mon engagement
 
-La section **"Mon engagement"** affiche vos métriques personnelles pour cette séance :
-
 | Métrique | Description |
 |---|---|
-| Score moyen | Votre moyenne d'engagement sur la durée de la séance |
-| Présence | Pourcentage de frames où votre visage était détecté |
-| Regard | Pourcentage du temps où vous regardiez vers l'écran |
-| Expression | Score de positivité de votre expression faciale |
-
-Un graphique d'évolution minute par minute est également disponible.
+| Score moyen | Moyenne d'engagement sur la séance |
+| Présence | % de frames avec visage détecté |
+| Regard | % du temps regardant l'écran |
+| Expression | Score de positivité de l'expression |
 
 ---
 
-## 9. Profil et compte
+## 11. Profil et compte
 
-### Modifier son profil
+Aller dans **Profil** pour modifier nom, email, photo, mot de passe.
 
-Aller dans **Profil** (sidebar ou topbar) pour :
-- Modifier votre nom complet et email
-- Ajouter ou changer votre photo de profil
-- Changer votre mot de passe via **"Changer mon mot de passe"**
-
-### Déconnexion
-
-Cliquer sur **"Se déconnecter"** en bas de la sidebar.
+**Déconnexion :** bouton "Se déconnecter" en bas de la sidebar.
 
 ---
 
-## 10. Supprimer ses données biométriques (RGPD)
+## 12. Supprimer ses données biométriques (RGPD Art. 17)
 
-Vous pouvez exercer votre **droit à l'oubli** (Article 17 du RGPD) à tout moment.
+1. Aller dans **"Empreinte faciale & RGPD"**.
+2. Section **"Droit à l'oubli"** → bouton rouge **"Supprimer définitivement mon visage"**.
+3. Confirmer.
 
-1. Aller dans l'onglet **"Empreinte faciale & RGPD"**.
-2. Dans la section **"Droit à l'oubli (Article 17 du RGPD)"**, cliquer sur le bouton rouge **"Supprimer définitivement mon visage et mes données"**.
-3. Confirmer la suppression.
-
-Vos données biométriques sont supprimées immédiatement et définitivement. Votre consentement est automatiquement révoqué. Vous devrez ré-enrôler votre visage pour utiliser à nouveau la reconnaissance faciale.
-
+Données supprimées immédiatement et définitivement. Consentement révoqué automatiquement.
 
 ---
 
-### 6. Parcours de Séance Guidé & Nouveautés
+## 13. Déposer une réclamation
 
-1. **Parcours Guidé en 3 Étapes :**
-   - *Étape 1 :* Donnez votre consentement RGPD et enregistrez votre visage (*Espace Étudiant > Empreinte faciale*).
-   - *Étape 2 :* Validez votre présence en début de séance par reconnaissance faciale.
-   - *Étape 3 :* Accédez au cours en direct avec la webcam IA d'engagement active.
-2. **Passage du Quiz (10 Questions) :**
-   - Répondez aux 10 questions du Quiz directement depuis la page de la séance. Votre score et votre rang sont calculés immédiatement à la soumission.
-3. **Téléchargement du Support de Cours :**
-   - Téléchargez en un clic le support officiel (PDF/PPTX) mis à disposition par votre enseignant.
-4. **Envoi de Réclamations :**
-   - En cas de panne matérielle de votre webcam ou de problème de pointage, déposez une réclamation officielle depuis le menu **« Réclamations »**.
+En cas de problème (panne webcam, présence non enregistrée, etc.) :
+
+1. Aller dans **Notifications** depuis la sidebar.
+2. Utiliser la section **"Réclamations"** pour soumettre une demande.
+3. L'enseignant et l'administration reçoivent votre réclamation et peuvent la traiter.
+
+---
+
+## Conseils pratiques
+
+| Situation | Conseil |
+|---|---|
+| Score d'engagement bas | Vérifiez l'éclairage, regardez vers l'écran, évitez les objets devant votre visage |
+| Reconnaissance faciale échoue | Bonne luminosité frontale, visage de face, pas de lunettes de soleil |
+| Teams verrouillé | Complétez d'abord le scan facial de présence |
+| Alerte rouge affichée | Fermer manuellement le banner (✕) et améliorer votre position |
+| Application sur mobile | Utiliser Chrome (Android) ou Safari (iOS) pour la compatibilité webcam complète |

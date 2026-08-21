@@ -8,6 +8,7 @@ class SessionCreate(BaseModel):
     """Schéma de validation pour la création d'une séance de cours."""
     title: str = Field(..., min_length=3, description="Titre de la séance de cours")
     course_id: Optional[UUID] = Field(None, description="Identifiant du cours parent")
+    teams_url: Optional[str] = Field(None, description="Lien de visioconférence Teams / Meet")
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -42,6 +43,7 @@ class SessionResponse(BaseModel):
     summary_published: Optional[bool] = False
     quiz_published: Optional[bool] = False
     anonymization_enabled: Optional[bool] = False
+    teams_url: Optional[str] = None
 
 
 class AttendanceStudent(BaseModel):

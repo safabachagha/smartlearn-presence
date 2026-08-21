@@ -12,14 +12,20 @@ Développée pour l'école **ESPRIT**, la plateforme permet aux enseignants de v
 |---|---|
 | 👤 **Reconnaissance faciale** | Validation automatique des présences par YOLOv8n-face + ArcFace (99,77 % précision LFW) avec capture de snapshot |
 | 📹 **Pointage Manuel & Secours** | Prise en charge sécurisée des pannes de caméra par pointage enseignant (`+ Pointer`) avec traçabilité |
-| 🧠 **Analyse d'engagement IA** | Score temps réel combinant présence continue (YOLO), regard 3D (L2CS-Net), expression (HSEmotion) et lissage BiLSTM |
+| 🧠 **Analyse d'engagement IA** | Score temps réel combinant présence continue (YOLO), regard 3D (L2CS-Net), expression (HSEmotion) et lissage One Euro Filter |
 | 🛡️ **Haute Résilience (5 Pannes)** | Dégradation gracieuse en cas de panne IA (8001), tolérance aux coupures Wi-Fi, saturation Gemini et arrêt serveur |
 | 🤖 **Génération RAG & Quiz** | Résumé de cours structuré, Quiz QCM calibré à **10 questions** avec explications, et recommandations pédagogiques |
-| 🔔 **Notifications & Réclamations** | Flux de notifications en direct (pastille animée) et système de réclamations bidirectionnel (Étudiant $\leftrightarrow$ Prof $\leftrightarrow$ Admin) |
-| 👨‍🏫 **Espace Enseignant** | Tableau de bord temps réel (< 2.5s), alertes de décrochage/coupure caméra, suivi des quiz et publication granulaire |
-| 🎓 **Espace Étudiant** | Parcours guidé en 3 étapes (RGPD $\rightarrow$ Scan facial $\rightarrow$ Cours & Webcam IA), quiz interactif et téléchargement direct |
+| 🧠 **Apprentissage Actif RAG** | Feedback 👍/👎 individuel par recommandation — les recommandations validées sont injectées dans ChromaDB comme meilleures pratiques réutilisables dans les séances futures |
+| 📊 **Comparateur de Séances** | Analyse comparative multi-séances (2 à 4 séances) sur présence, engagement, regard, alertes et scores de quiz |
+| 🔵 **Intégration Microsoft Teams** | Lien Teams associé à chaque séance — accès conditionnel via gating biométrique (déverrouillage après validation par reconnaissance faciale) |
+| 🎭 **Anonymisation des Visages** | Flou temps réel du flux webcam (RGPD) tout en préservant l'analyse IA en arrière-plan |
+| 📷 **Compression WebP Adaptative** | Détection automatique du support WebP navigateur — frames à ~4 Ko (WebP) ou ~10 Ko (JPEG fallback) — réduit le trafic de 60 % |
+| 🔔 **Notifications & Réclamations** | Flux de notifications en direct (pastille animée) et système de réclamations bidirectionnel (Étudiant ↔ Prof ↔ Admin) |
+| 👨‍🏫 **Espace Enseignant** | Tableau de bord temps réel (< 2.5s), alertes de décrochage après 5 min < 50%, suivi des quiz et publication granulaire |
+| 🎓 **Espace Étudiant** | Parcours guidé en 3 étapes (RGPD → Scan facial → Cours & Webcam IA), quiz interactif, accès Teams conditionnel |
 | ⚙️ **Espace Administration** | Gestion des classes, cours, utilisateurs, assignations, import CSV sécurisé et arbitrage des réclamations |
 | 🔒 **Sécurité & RGPD** | Consentement explicite, chiffrement AES-256-GCM, Refresh Token JWT, Rate Limiting, expiration des tokens de réinitialisation |
+| 📱 **Responsive Mobile** | Interface adaptée à tous les écrans — PC, tablette et mobile — testée sur Chrome/Safari iOS et Android |
 
 ---
 
@@ -31,10 +37,11 @@ Développée pour l'école **ESPRIT**, la plateforme permet aux enseignants de v
 | **Backend API** | FastAPI (Python 3.10+) — port 8000 |
 | **Microservice IA** | FastAPI + PyTorch + ONNX Runtime (Python) — port 8001 |
 | **Base de données** | PostgreSQL 14+ (SQLAlchemy ORM) |
-| **Base vectorielle** | ChromaDB (Stockage persistant des embeddings) |
+| **Base vectorielle** | ChromaDB (Stockage persistant des embeddings + meilleures pratiques validées) |
 | **Modèles Vision IA** | YOLOv8n-face, ArcFace buffalo_l, L2CS-Net, HSEmotion ONNX |
 | **LLM & Génération** | Google Gemini 2.5 Flash Lite |
 | **Embeddings RAG** | all-MiniLM-L6-v2 (sentence-transformers) |
+| **Compression Webcam** | WebP adaptatif (navigateurs modernes) + JPEG fallback (anciens navigateurs) |
 
 ---
 
@@ -94,11 +101,11 @@ FRONTEND_URL=http://localhost:5173
 ```
 smartlearn-presence/
 ├── backend/            # API principale FastAPI (Auth, Sessions, Engagement, RAG, Admin, Notifications, Claims...)
-├── ai_engine/          # Microservice IA (YOLO, ArcFace, L2CS-Net, HSEmotion, BiLSTM)
+├── ai_engine/          # Microservice IA (YOLO, ArcFace, L2CS-Net, HSEmotion, One Euro Filter)
 ├── frontend/           # SPA React + Vite (Espaces Enseignant, Étudiant, Admin)
 ├── data/               # Modèles IA ONNX/PT, ChromaDB, avatars, supports de cours
-├── documentation/      # Documentation technique et utilisateur officielle (19 fichiers)
-│   ├── technique/      # Architecture, BDD, API REST, Sécurité, Résilience, Vision, Engagement, RAG...
+├── documentation/      # Documentation technique et utilisateur officielle
+│   ├── technique/      # Architecture, BDD, API REST, Sécurité, Résilience, Vision, Engagement, RAG, Frontend...
 │   └── utilisateur/    # Guides Enseignant, Étudiant, Admin, Secours, Démarrage rapide, FAQ...
 ├── tests/              # Tests unitaires & intégration pytest (Auth, Vision, Engagement, RAG)
 ├── scripts/            # Téléchargement automatique des modèles IA et migrations
@@ -117,19 +124,19 @@ La documentation complète du projet est disponible dans le dossier [`documentat
 - 👨‍🏫 [Guide Enseignant](./documentation/utilisateur/guide_enseignant.md)
 - 🎓 [Guide Étudiant](./documentation/utilisateur/guide_etudiant.md)
 - ⚙️ [Guide Administrateur](./documentation/utilisateur/guide_admin.md)
-- 🛡️ [Guide Pannes & Recours (Nouveau)](./documentation/utilisateur/guide_pannes_et_recours.md)
-- ❓ [FAQ (28 questions/réponses)](./documentation/utilisateur/faq.md)
+- 🛡️ [Guide Pannes & Recours](./documentation/utilisateur/guide_pannes_et_recours.md)
+- ❓ [FAQ (30 questions/réponses)](./documentation/utilisateur/faq.md)
 
 ### Référence Technique & Architecture
 - 🏗️ [Architecture Globale & Temps Réel](./documentation/technique/architecture.md)
-- 🚨 [Scénarios de Résilience & Pannes (Nouveau)](./documentation/technique/scenarios_resilience_pannes.md)
-- 🔔 [Architecture Notifications & Réclamations (Nouveau)](./documentation/technique/notifications_reclamations.md)
+- 🚨 [Scénarios de Résilience & Pannes](./documentation/technique/scenarios_resilience_pannes.md)
+- 🔔 [Architecture Notifications & Réclamations](./documentation/technique/notifications_reclamations.md)
 - 💾 [Schéma de Base de Données (PostgreSQL + ChromaDB)](./documentation/technique/base_de_donnees.md)
 - 🌐 [Référence API REST (Endpoints)](./documentation/technique/api.md)
 - 🔒 [Authentification, Sécurité & RGPD](./documentation/technique/auth_utilisateurs.md)
 - 👤 [Pipeline de Reconnaissance Faciale](./documentation/technique/reconnaissance_faciale.md)
 - 📈 [Analyse d'Engagement & Algorithmes IA](./documentation/technique/analyse_engagement.md)
-- 🤖 [Pipeline RAG & Génération de Quiz (10 Questions)](./documentation/technique/rag_pipeline.md)
+- 🤖 [Pipeline RAG & Apprentissage Actif](./documentation/technique/rag_pipeline.md)
 - 💻 [Architecture Frontend React SPA](./documentation/technique/frontend.md)
 - 🧪 [Stratégie de Tests Automatisés](./documentation/technique/tests.md)
 - 📖 [Glossaire Technique](./documentation/technique/glossaire.md)
@@ -147,3 +154,16 @@ python -m pytest tests/test_auth/ -v
 python -m pytest tests/test_engagement/ -v
 python -m pytest tests/test_rag.py -v
 ```
+
+---
+
+## 📋 Extensions du Cahier des Charges — Implémentées
+
+| Extension | Description | Statut |
+|---|---|---|
+| 🔵 **Intégration Microsoft Teams** | Lien Teams par séance + gating biométrique (Teams verrouillé tant que présence non validée) | ✅ |
+| 📷 **Compression WebP Adaptative** | Détection automatique WebP/JPEG — réduction 60% du trafic webcam | ✅ |
+| 📊 **Comparateur Analytique** | Comparaison multi-séances sur 5 métriques clés avec graphiques Recharts | ✅ |
+| 🧠 **Apprentissage Actif RAG** | Feedback 👍/👎 individuel par recommandation — injection ChromaDB des meilleures pratiques | ✅ |
+| 🎭 **Anonymisation des Visages** | Flou webcam temps réel (RGPD) avec préservation de l'analyse IA | ✅ |
+| 📱 **Responsive Mobile** | Interface web adaptée mobile/tablette — accessible depuis n'importe quel navigateur | ✅ |

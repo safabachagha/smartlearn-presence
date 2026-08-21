@@ -48,6 +48,7 @@ class StudentSessionResponse(BaseModel):
     has_summary: bool = False
     has_quiz: bool = False
     pdf_chunks_count: int = 0
+    teams_url: Optional[str] = None
 
 
 class StudentSessionDetailResponse(StudentSessionResponse):
@@ -320,4 +321,5 @@ def get_my_session_detail(
         is_presence_validated=has_att,
         has_rgpd_consent=has_consent,
         has_face_registered=has_face,
+        teams_url=db_session.teams_url,
     )

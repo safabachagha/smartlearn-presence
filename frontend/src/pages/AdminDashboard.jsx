@@ -287,7 +287,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* KPIs Admin */}
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <KpiStat label="Étudiants" value={stats?.total_students ?? 0} icon={Users} color="#3b82f6" />
           <KpiStat label="Enseignants" value={stats?.total_teachers ?? 0} icon={GraduationCap} color="#8b5cf6" />
           <KpiStat label="Classes" value={stats?.total_classes ?? 0} icon={GraduationCap} color="#10b981" />
@@ -305,7 +305,7 @@ export default function AdminDashboard() {
         />
 
         {/* Tabs navigation */}
-        <div className="flex flex-wrap rounded-xl border border-slate-200 p-1 bg-white w-fit shadow-sm gap-1">
+        <div className="flex flex-wrap rounded-xl border border-slate-200 p-1 bg-white w-full sm:w-fit shadow-sm gap-1 overflow-x-auto">
           {[
             ["classes", "Structure des Classes", GraduationCap],
             ["courses", "Gestion des Cours", BookOpen],
@@ -456,7 +456,7 @@ export default function AdminDashboard() {
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <button
                           onClick={() => csvInputRef.current?.click()}
                           disabled={uploadingCsv}

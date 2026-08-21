@@ -179,7 +179,7 @@ function LoginForm({ onForgot }) {
         </div>
       </div>
 
-      <div className="flex justify-center scale-[0.85] transform origin-left">
+      <div className="flex justify-center scale-[0.85] transform origin-center">
         <ReCAPTCHA
           sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"
           onChange={(val) => setCaptcha(val)}
@@ -249,7 +249,7 @@ function RegisterForm({ onDone }) {
         ))}
       </div>
 
-      <div className="flex justify-center scale-[0.85] transform origin-left">
+      <div className="flex justify-center scale-[0.85] transform origin-center">
         <ReCAPTCHA
           sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"
           onChange={(val) => setCaptcha(val)}

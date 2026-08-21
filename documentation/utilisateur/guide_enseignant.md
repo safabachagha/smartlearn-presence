@@ -1,6 +1,6 @@
 # Guide Enseignant — SmartLearn-Presence
 
-Ce guide couvre toutes les fonctionnalités accessibles aux enseignants : gestion des séances, suivi des présences, analyse d'engagement, génération de contenu pédagogique et publication aux étudiants.
+Ce guide couvre toutes les fonctionnalités accessibles aux enseignants : gestion des séances, suivi des présences, analyse d'engagement, intégration Teams, comparateur de séances, génération de contenu pédagogique avec apprentissage actif 👍/👎, et publication aux étudiants.
 
 ---
 
@@ -10,103 +10,91 @@ Le tableau de bord (`/tableau-de-bord`) est la page centrale de l'enseignant. Il
 
 - **Métriques en temps réel** — score d'engagement global, taux de présence, nombre d'étudiants présents, alertes actives.
 - **Liste des étudiants** — présents et absents, avec score individuel et photo de présence.
-- **Graphique d'engagement** — courbe minute par minute avec seuil d'alerte à 60%.
-- **Outils RAG** — gestion du support de cours, génération de résumé, quiz et recommandations.
+- **Graphique d'engagement** — courbe minute par minute avec seuil d'alerte.
+- **Outils RAG** — support de cours, résumé, quiz, recommandations avec feedback 👍/👎.
 
-Toutes les données se rafraîchissent automatiquement toutes les **5 secondes** pendant une séance active.
+Toutes les données se rafraîchissent automatiquement toutes les **2.5 secondes** pendant une séance active.
 
 ---
 
 ## 2. Gérer les classes et cours
 
-### Accéder à la gestion des classes
-
-Aller dans **Classes & Cours** depuis la sidebar ou la barre de navigation.
-
 ### Créer une classe
 
-1. Cliquer sur **"Nouvelle Classe"**.
-2. Saisir le nom (ex : `4IA2`) et sélectionner le niveau.
-3. Confirmer.
+1. Aller dans **Classes & Cours** depuis la sidebar.
+2. Cliquer sur **"Nouvelle Classe"**.
+3. Saisir le nom (ex : `4IA2`) et sélectionner le niveau.
 
 ### Ajouter un cours à une classe
 
 1. Cliquer sur **"Gérer les cours & étudiants"** sur la carte de la classe.
 2. Dans le panneau de détails, cliquer sur **"Nouveau Cours"**.
-3. Saisir le titre du cours et confirmer.
+3. Saisir le titre du cours.
 
-### Attribuer des étudiants à une classe
+### Attribuer des étudiants
 
-1. Dans le panneau de détails de la classe, cliquer sur **"Ajouter Étudiant"**.
-2. Sélectionner l'étudiant dans la liste déroulante.
+1. Dans le panneau de détails, cliquer sur **"Ajouter Étudiant"**.
+2. Sélectionner l'étudiant dans la liste.
 3. Cliquer sur **"Attribuer"**.
 
 ---
 
 ## 3. Navigation par cours — Sidebar
 
-La sidebar affiche une arborescence **Mes Classes → Classe → Cours**. Cliquer sur une classe la déplie et affiche ses cours.
-
-**Cliquer sur un cours** ouvre la page dédiée du cours (`/enseignant/cours/:courseId`) avec toutes ses séances sous forme de cartes.
-
-**Le bouton `+`** à droite d'un cours ouvre directement le tableau de bord avec le formulaire de création de séance pré-rempli pour ce cours.
+La sidebar affiche l'arborescence **Classes → Cours → Séances** avec chargement à la demande. Le bouton **`+`** à côté d'un cours crée une séance directement.
 
 ---
 
 ## 4. Créer et gérer une séance
 
-### Créer une séance
+### Créer une séance avec lien Microsoft Teams
 
-Depuis le tableau de bord, cliquer sur **"+ Nouvelle séance"** (ou sur le bouton `+` d'un cours dans la sidebar).
+Depuis le tableau de bord, cliquer sur **"+ Nouvelle séance"**.
 
-1. Saisir le titre de la séance (ex : `Machine Learning — Semaine 5`).
-2. Sélectionner le cours associé.
-3. Cliquer sur **"Créer"**.
+1. Saisir le **titre** de la séance.
+2. Sélectionner le **cours** associé.
+3. (Optionnel) Coller un **lien Teams** dans le champ "📹 Lien Teams / Visioconférence".
+4. Cliquer sur **"Créer"**.
 
-La séance est créée avec le statut **En attente** — les étudiants ne peuvent pas encore la rejoindre.
+> **Pourquoi ajouter un lien Teams ?**
+> Quand un lien Teams est renseigné, un bouton violet **[📹 Ouvrir la réunion Teams]** apparaît automatiquement dans votre bandeau de séance. Les étudiants n'y ont accès qu'après avoir validé leur présence biométriquement — c'est le **gating biométrique** qui garantit que seuls les étudiants identifiés participent au cours en ligne.
 
 ### Lancer une séance
 
-Cliquer sur **"Démarrer la séance"**. Le statut passe à **En direct** et un point rouge clignotant apparaît chez tous les étudiants de la classe.
+Cliquer sur **"Lancer la séance"**. Le statut passe à **● EN DIRECT** et les étudiants peuvent rejoindre.
 
 ### Terminer une séance
 
-Cliquer sur **"Terminer la séance"**. Une confirmation est demandée.
-
-À la fermeture, le système génère automatiquement (si un support de cours a été uploadé) :
-- Le résumé du cours
-- Le quiz QCM (5 questions par défaut)
+Cliquer sur **"Terminer la séance"**. À la fermeture, le système génère automatiquement :
+- Le résumé du cours (si un support a été uploadé)
+- Le quiz QCM (10 questions)
 - Les recommandations pédagogiques
 
-Ces artefacts sont sauvegardés mais restent **invisibles pour les étudiants** jusqu'à publication explicite.
+Ces artefacts restent **invisibles pour les étudiants** jusqu'à publication explicite.
 
 ---
 
 ## 5. Suivre les présences
 
-### Liste des étudiants
-
-Pendant une séance active, la liste affiche tous les étudiants de la classe avec leur statut :
+### Indicateurs en temps réel
 
 | Indicateur | Signification |
 |---|---|
+| 🟢 **En direct** | Étudiant actif devant sa caméra (mesure reçue < 45s) |
+| ⚠️ **Caméra coupée** | Flux interrompu depuis > 90 secondes |
 | ✓ Vert | Présence validée par reconnaissance faciale |
-| ✗ Gris | Absent ou pas encore validé |
-| Photo miniature | Photo prise au moment de la validation (preuve légale) |
-| Score | Score de similarité faciale obtenu |
+| ✗ Gris | Absent ou non encore validé |
+| Photo miniature | Snapshot pris au moment de la validation |
 
-Cliquer sur la photo ou le nom d'un étudiant ouvre un **modal de détail** avec son score d'engagement personnel et ses alertes.
+Cliquer sur un étudiant ouvre un **modal de détail** avec son score d'engagement et ses alertes.
 
-### Mode dégradé — pointage manuel
+### Pointage manuel (mode dégradé)
 
-Si le microservice IA est indisponible, un **bandeau d'alerte rouge** apparaît automatiquement.
+Si le microservice IA est indisponible, un bandeau rouge s'affiche. Pour valider manuellement :
 
-Pour valider manuellement :
-1. Saisir l'email de l'étudiant dans le champ prévu.
-2. Cliquer sur **"Pointer"** ou appuyer sur Entrée.
-3. La présence est enregistrée avec la mention "mode dégradé".
-
-Le cours n'est jamais interrompu par une panne technique.
+1. Saisir l'email de l'étudiant.
+2. Cliquer sur **"Pointer"**.
+3. La présence est enregistrée avec traçabilité "mode dégradé".
 
 ---
 
@@ -114,130 +102,155 @@ Le cours n'est jamais interrompu par une panne technique.
 
 ### Score d'engagement global
 
-Le score de la classe (0–100) est affiché en permanence dans les KPI cards. Il combine trois indicateurs :
-
 | Indicateur | Poids | Ce qu'il mesure |
 |---|---|---|
-| Présence du visage (YOLO) | 40 % | L'étudiant est-il face à sa caméra ? |
-| Direction du regard (L2CS-Net) | 30 % | Regarde-t-il vers l'écran ? |
-| Expression faciale (HSEmotion) | 30 % | Son expression est-elle positive ou neutre ? |
-
-### Niveaux d'engagement
-
-| Score | Niveau | Couleur |
-|---|---|---|
-| ≥ 75 | Très élevé | Vert |
-| 50 – 74 | Élevé | Vert clair |
-| 25 – 49 | Faible | Orange |
-| < 25 | Très faible | Rouge |
+| Présence du visage (YOLO) | 40% | L'étudiant est-il face à sa caméra ? |
+| Direction du regard (L2CS-Net) | 30% | Regarde-t-il vers l'écran ? |
+| Expression faciale (HSEmotion) | 30% | Son expression est-elle positive ou neutre ? |
 
 ### Graphique timeline
 
-Le graphique affiche l'évolution du score minute par minute depuis le début de la séance. Une ligne rouge horizontale marque le **seuil d'alerte à 60%**.
+Courbe minute par minute depuis le début de la séance, avec **seuil d'alerte à 50%** matérialisé par une ligne rouge.
 
 ### Alertes de décrochage
 
-Les alertes sont calculées individuellement par étudiant sur une fenêtre glissante de 5 minutes :
+Les alertes respectent le cahier des charges : **score < 50% pendant 5 minutes consécutives complètes**.
 
-- **Alerte WARNING** 🟡 — score moyen inférieur à 60% pendant 5 minutes.
-- **Alerte CRITICAL** 🔴 — score inférieur à 60% avec une chute rapide détectée.
+| Type | Condition | Signification |
+|---|---|---|
+| ⚠️ **WARNING** | EWMA < 50% + baisse stable | Attention durablement basse |
+| 🔴 **CRITICAL** | EWMA < 50% + chute rapide | Décrochage sévère |
 
-Les alertes se résolvent automatiquement dès que l'attention remonte au-dessus du seuil.
+L'alerte se résout automatiquement dès que l'étudiant retrouve un score > 50%. Une notification est affichée à l'étudiant dans un **banner rouge persistant** qu'il doit fermer manuellement.
 
 ---
 
-## 7. Uploader un support de cours
+## 7. Comparer des séances
 
-Pour permettre la génération de résumé et quiz, il faut d'abord indexer le support de cours.
+Cliquer sur **"Comparer des séances"** dans le bandeau de séance.
+
+1. Sélectionner **2 à 4 séances** dans la liste.
+2. Cliquer sur **"Comparer"**.
+
+Le modal affiche des graphiques comparatifs sur **5 métriques** :
+
+| Métrique | Description |
+|---|---|
+| Score d'engagement | Score moyen /100 de la séance |
+| Taux de présence | % d'étudiants présents |
+| Taux de regard | % de regard focalisé sur l'écran |
+| Alertes | Nombre total d'alertes déclenchées |
+| Score quiz | Score moyen des étudiants au quiz |
+
+> Utile pour identifier les séances où l'engagement a été particulièrement bas et ajuster la pédagogie.
+
+---
+
+## 8. Uploader un support de cours
 
 1. Dans le tableau de bord, trouver la section **"Support de cours"**.
-2. Cliquer sur **"Uploader un fichier"** ou faire glisser le fichier.
-3. Formats acceptés : PDF, PPTX, DOCX, TXT — taille maximale 50 Mo.
-4. Un message confirme le nombre de segments indexés : *"cours.pdf indexé ! (47 segments)"*
+2. Cliquer sur **"Uploader un fichier"** ou glisser-déposer.
+3. Formats acceptés : **PDF, PPTX, DOCX, TXT** — taille max 50 Mo.
+4. Confirmation : *"cours.pdf indexé ! (47 segments)"*
 
 ---
 
-## 8. Générer les artefacts pédagogiques (RAG)
-
-Les artefacts peuvent être générés manuellement à tout moment pendant ou après la séance, ou automatiquement à la fermeture.
+## 9. Générer les artefacts pédagogiques (RAG)
 
 ### Résumé du cours
 
-Cliquer sur **"Générer le résumé"**. Le résumé est structuré en trois parties :
-- Vue d'ensemble et objectifs
-- Notions fondamentales et définitions clés
-- Synthèse et points essentiels à retenir
+Cliquer sur **"Générer le résumé"**. Structure en 3 parties :
+- 📖 Vue d'ensemble et objectifs
+- 💡 Notions fondamentales
+- 🎯 Synthèse et points à retenir
 
-### Quiz QCM
+### Quiz QCM (10 questions)
 
-Cliquer sur **"Générer le quiz"**. Le quiz contient 10 questions à choix multiples (4 options, 1 bonne réponse) avec une explication pour chaque réponse.
+Cliquer sur **"Générer le quiz"**. Contient **10 questions** à 4 options avec explications pédagogiques pour chaque réponse.
 
-### Recommandations pédagogiques
+### Recommandations pédagogiques avec Apprentissage Actif
 
-Cliquer sur **"Générer les recommandations"**. Le système analyse les données d'engagement de la séance (présence, score moyen, périodes de baisse) et propose 3 recommandations actionnables adaptées au contexte.
+Cliquer sur **"Générer les recommandations"**.
 
-> Les recommandations sont réservées à l'enseignant et ne sont jamais visibles par les étudiants.
+Le système analyse les données d'engagement (présence, score, périodes de baisse) et propose **3 recommandations actionnables** présentées en cartes colorées.
 
----
+**Chaque recommandation dispose de boutons de feedback individuels :**
 
-## 9. Publier les artefacts aux étudiants
+```
+┌─────────────────────────────────────────────────────┐
+│ 🔴 Segmenter le Contenu pour Maintenir l'Attention  │
+│                                                       │
+│  • Action : Divisez le cours en segments...           │
+│  • Objectif : Réduire les périodes de décrochage...   │
+│                                                       │
+│  [ 👍 Utile ]    [ 👎 Pas utile ]                    │
+└─────────────────────────────────────────────────────┘
+```
 
-Par défaut, aucun artefact n'est visible par les étudiants. L'enseignant contrôle la publication de chaque artefact indépendamment.
+**Que se passe-t-il quand vous cliquez sur 👍 ?**
 
-Dans le tableau de bord de la séance terminée :
+1. La recommandation est marquée comme "bonne pratique".
+2. Elle est injectée dans la **base de connaissances pédagogiques** de l'IA.
+3. Lors des **prochaines séances**, l'IA utilisera cette recommandation comme inspiration pour de nouvelles suggestions.
+4. Plus plusieurs enseignants valident la même stratégie, plus elle remonte naturellement dans les résultats futurs.
 
-| Artefact | Bouton | Ce que l'étudiant voit |
-|---|---|---|
-| Support de cours | **Publier le cours** | Nom du fichier avec lien de téléchargement |
-| Résumé | **Publier le résumé** | Résumé formaté dans la page de la séance |
-| Quiz | **Publier le quiz** | Interface QCM interactive avec score et corrections |
-
-Cliquer à nouveau sur le bouton dépublie l'artefact (toggle).
-
----
-
-## 10. Consulter les résultats du quiz
-
-Dans le tableau de bord, la section **"Résultats du Quiz"** affiche :
-- La liste des étudiants ayant soumis leurs réponses
-- Leur score (ex : `7/10`) et pourcentage
-- L'horodatage de soumission
-- Un classement avec médailles 🥇🥈🥉
-- La moyenne de la classe en bas du tableau
-
-Cette section se met à jour automatiquement toutes les 30 secondes.
+> **Les recommandations ne sont jamais visibles par les étudiants.**
 
 ---
 
-## 11. Profil et paramètres
+## 10. Publier les artefacts aux étudiants
 
-### Modifier son profil
+Par défaut, aucun artefact n'est visible par les étudiants.
 
-Aller dans **Profil** (icône utilisateur dans la topbar ou la sidebar).
-- Modifier nom complet et email
-- Changer la photo de profil
+| Artefact | Ce que l'étudiant voit |
+|---|---|
+| **Publier le cours** | Fichier téléchargeable |
+| **Publier le résumé** | Résumé formaté dans la page de la séance |
+| **Publier le quiz** | Interface QCM interactive avec score et corrections |
+
+Cliquer à nouveau sur le bouton dépublie l'artefact.
+
+---
+
+## 11. Consulter les résultats du quiz
+
+Section **"Résultats du Quiz"** dans le tableau de bord :
+
+- Liste des étudiants avec score (`7/10`) et pourcentage
+- Classement avec médailles 🥇🥈🥉
+- Horodatage de soumission
+- Moyenne de la classe
+
+Mise à jour automatique toutes les 2.5 secondes.
+
+---
+
+## 12. Gestion des réclamations
+
+Aller dans **Notifications** pour traiter les réclamations des étudiants contestat une présence ou un score. L'enseignant peut :
+
+- **Valider** la réclamation (corriger la présence)
+- **Rejeter** la réclamation avec un motif
+
+---
+
+## 13. Profil et paramètres
+
+**Profil** (icône utilisateur dans la topbar) :
+- Modifier nom, email, photo
 - Changer le mot de passe
 
-### Paramètres de configuration
-
-Aller dans **Configuration** (`/configuration`) pour ajuster les seuils et paramètres de l'application (selon les droits accordés).
-
+**Configuration** (`/configuration`) :
+- Ajuster les seuils d'alerte et paramètres selon les droits accordés
 
 ---
 
-### 6. Fonctionnalités Récentes du Tableau de Bord
+## Bonnes pratiques
 
-1. **Indicateurs de Flux & Badges en Direct :**
-   - 🟢 **En direct :** L'étudiant est actif devant sa caméra (mesure reçue il y a $\le 30\text{s}$).
-   - ⚠️ **Caméra coupée :** L'étudiant a fermé son flux ou perdu sa connexion depuis $> 45\text{s}$.
-   - ✓ **Présent :** Présence validée (séance terminée).
-   - ✗ **Absent :** Étudiant non validé.
-2. **Pointage Manuel Instantané :**
-   - Si un étudiant a un problème de caméra, cliquez sur **`+ Pointer`** à côté de son nom pour valider sa présence avec traçabilité.
-3. **Génération & Publication des Ressources de Cours :**
-   - **Génération du Quiz :** Crée automatiquement **10 questions QCM** basées sur votre support.
-   - **Publication ciblée :** Choisissez indépendamment de publier le Résumé IA, le Quiz ou le Support pour la classe.
-4. **Suivi des Quiz en Direct :**
-   - Consultez la liste des soumissions des étudiants en temps réel avec leurs scores et leurs classements.
-5. **Gestion des Réclamations :**
-   - Accédez à l'onglet **« Réclamations »** pour traiter les demandes des étudiants et soumettre vos propres signalements à l'administration.
+| Situation | Recommandation |
+|---|---|
+| Séance en ligne (Teams) | Toujours renseigner le lien Teams à la création — les étudiants pourront y accéder après validation biométrique |
+| Faible taux de présence | Vérifier si les étudiants ont bien enregistré leur visage (onglet RGPD de l'espace étudiant) |
+| Score d'engagement bas | Consulter le comparateur de séances pour identifier les tendances récurrentes |
+| Recommandations pertinentes | Cliquer sur 👍 pour enrichir la base de connaissances et améliorer les futures recommandations |
+| Fin de séance | Ne pas oublier de publier les artefacts (résumé, quiz) pour que les étudiants y aient accès |

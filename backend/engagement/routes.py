@@ -349,7 +349,7 @@ def get_session_timeline(
 @router.get(
     "/session/{session_id}/alerts",
     response_model=List[schemas.AlertItem],
-    summary="Alertes de baisse d'attention (5 min < 60%)",
+    summary="Alertes de baisse d'attention (5 min < 50%)",
 )
 def get_session_alerts(
     session_id: UUID,
@@ -358,6 +358,40 @@ def get_session_alerts(
 ):
     alerts = crud.get_session_alerts(db=db, session_id=session_id)
     return [schemas.AlertItem(**a) for a in alerts]
+
+
+@router.delete(
+    "/alerts/cleanup/invalid",
+    summary="🧹 Nettoyer les alertes invalides (score >= 50%)",
+)
+def cleanup_invalid_alerts(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Supprime toutes les alertes avec un score >= 50%.
+    Ces alertes ont été créées avec l'ancien seuil (60%) et ne sont plus valides.
+    """
+    from backend.models.engagement import EngagementAlert
+    
+    # Compter d'abord
+    invalid_count = db.query(EngagementAlert).filter(
+        EngagementAlert.engagement_score >= 50.0
+    ).count()
+    
+    if invalid_count == 0:
+        return {"message": "Aucune alerte invalide à supprimer", "deleted": 0}
+    
+    # Supprimer
+    db.query(EngagementAlert).filter(
+        EngagementAlert.engagement_score >= 50.0
+    ).delete(synchronize_session=False)
+    db.commit()
+    
+    return {
+        "message": f"Nettoyage réussi : {invalid_count} alerte(s) invalide(s) supprimée(s)",
+        "deleted": invalid_count
+    }
 
 
 # ─── GET /engagement/me ───────────────────────────────────────────────────────

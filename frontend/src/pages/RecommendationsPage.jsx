@@ -130,7 +130,7 @@ function RagChat({ token }) {
     <Card
       title="Assistant pédagogique"
       icon={Bot}
-      className="flex flex-col h-[520px]"
+      className="flex flex-col h-[420px] sm:h-[520px]"
       bodyClassName="flex-1 flex flex-col min-h-0"
     >
       <div className="flex-1 overflow-y-auto -mx-6 px-6 space-y-4">

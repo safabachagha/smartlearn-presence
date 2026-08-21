@@ -160,7 +160,7 @@ export default function ProfilePage() {
                       type="text"
                       value={editValue}
                       onChange={(e) => setEditValue(e.target.value)}
-                      className="border border-line dark:border-darkline rounded px-2 py-1 text-sm bg-transparent outline-none focus:border-primary w-40"
+                      className="border border-line dark:border-darkline rounded px-2 py-1 text-sm bg-transparent outline-none focus:border-primary w-full max-w-[160px]"
                       autoFocus
                     />
                     <button onClick={() => handleSave("name")} disabled={loading} className="text-success-text hover:text-green-600 transition-colors">
@@ -193,7 +193,7 @@ export default function ProfilePage() {
                       type="email"
                       value={editValue}
                       onChange={(e) => setEditValue(e.target.value)}
-                      className="border border-line dark:border-darkline rounded px-2 py-1 text-sm bg-transparent outline-none focus:border-primary w-48"
+                      className="border border-line dark:border-darkline rounded px-2 py-1 text-sm bg-transparent outline-none focus:border-primary w-full max-w-[192px]"
                       autoFocus
                     />
                     <button onClick={() => handleSave("email")} disabled={loading} className="text-success-text hover:text-green-600 transition-colors">

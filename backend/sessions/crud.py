@@ -15,7 +15,8 @@ def create_session(db: Session, teacher_id: UUID, session_in: SessionCreate) -> 
         teacher_id=teacher_id,
         title=session_in.title,
         status="pending",
-        course_id=session_in.course_id if session_in.course_id else None
+        course_id=session_in.course_id if session_in.course_id else None,
+        teams_url=session_in.teams_url if getattr(session_in, 'teams_url', None) else None
     )
     db.add(db_session)
     db.commit()

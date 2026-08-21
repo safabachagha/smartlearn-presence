@@ -2,7 +2,7 @@ import EngagementWebcamTracker from "../components/EngagementWebcamTracker";
 import { useEffect, useState, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
-  Download, ScanFace,
+  Video, Lock, Download, ScanFace,
   FileText, HelpCircle, Activity, CheckCircle2, AlertCircle,
   Eye, Smile, ArrowLeft, Loader2, BookOpen, Clock,
   ChevronDown, ChevronUp, TrendingUp, RefreshCcw,
@@ -159,15 +159,15 @@ export default function StudentSessionView() {
     } finally {
       if (isInitial) setLoading(false);
     }
-  }, [sessionId, token, toast]);
+  }, [sessionId, token]);
 
   useEffect(() => {
     loadDetail(true);
     const interval = setInterval(() => {
       loadDetail(false);
-    }, 2000);
+    }, 3000);
     return () => clearInterval(interval);
-  }, [loadDetail]);
+  }, [sessionId, token]);
 
   const handleSelectAnswer = (qIdx, oIdx) => {
     if (quizSubmitted) return;
@@ -254,10 +254,26 @@ export default function StudentSessionView() {
               </p>
             )}
           </div>
-          <Link to="/espace-etudiant"
-            className="relative inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all self-start sm:self-center">
-            <ArrowLeft size={14} /> Mes cours
-          </Link>
+          <div className="flex items-center gap-2.5 flex-wrap self-start sm:self-center">
+            {sessionDetail?.status === "active" && sessionDetail?.teams_url && (
+              sessionDetail.is_presence_validated ? (
+                <a href={sessionDetail.teams_url} target="_blank" rel="noopener noreferrer"
+                  title="Rejoindre la réunion Microsoft Teams"
+                  className="relative inline-flex items-center gap-2 bg-[#5B5FC7] hover:bg-[#4b4fae] text-white border border-white/20 px-4 py-2 rounded-xl text-xs font-extrabold transition-all shadow-md animate-pulse">
+                  <Video size={14} /> Rejoindre la réunion Teams
+                </a>
+              ) : (
+                <div title="Validez votre présence par scan facial pour déverrouiller le lien Teams"
+                  className="relative inline-flex items-center gap-1.5 bg-white/10 text-white/60 border border-white/10 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-not-allowed">
+                  <Lock size={13} /> Teams verrouillé
+                </div>
+              )
+            )}
+            <Link to="/espace-etudiant"
+              className="relative inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition-all">
+              <ArrowLeft size={14} /> Mes cours
+            </Link>
+          </div>
           {/* Accent bar en bas */}
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-white/40 via-white/20 to-white/40 rounded-b-2xl" />
         </div>

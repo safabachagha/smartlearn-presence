@@ -502,7 +502,7 @@ export default function SessionsPage() {
             </div>
 
             {/* Statistiques */}
-            <div className="grid grid-cols-3 gap-3 mb-5">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-5">
               <div className="bg-emerald-50/60 border border-emerald-200 p-3 rounded-xl">
                 <span className="text-[11px] font-bold text-emerald-700 uppercase">Présents</span>
                 <p className="text-xl font-black text-emerald-800 mt-0.5">{attendees.length}</p>

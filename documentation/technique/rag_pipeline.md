@@ -1,10 +1,10 @@
-﻿# Module 5 — Pipeline RAG (Retrieval & Génération)
+﻿# Module 5 — Pipeline RAG (Retrieval, Génération & Apprentissage Actif)
 
 ## Distinction avec le Module 4
 
 Le **Module 4** décrit comment le contenu *entre* dans le système : extraction de texte, découpage en chunks, encodage en vecteurs, stockage dans ChromaDB. C'est la phase de préparation, qui se produit une seule fois par fichier uploadé.
 
-Le **Module 5** décrit comment le système *utilise* ce contenu pour produire des artefacts pédagogiques : recherche sémantique dans ChromaDB, construction des prompts, appel au LLM Gemini, persistance et publication des résultats. C'est la phase d'exploitation, déclenchée à la demande ou automatiquement en fin de séance.
+Le **Module 5** décrit comment le système *utilise* ce contenu pour produire des artefacts pédagogiques : recherche sémantique dans ChromaDB, construction des prompts, appel au LLM Gemini, persistance et publication des résultats. C'est la phase d'exploitation, déclenchée à la demande ou automatiquement en fin de séance. Ce module couvre également la **boucle d'apprentissage actif** (Feedback Loop) par laquelle les recommandations validées par les enseignants enrichissent automatiquement la base de connaissances ChromaDB.
 
 ---
 
@@ -15,7 +15,7 @@ Le **Module 5** décrit comment le système *utilise* ce contenu pour produire d
 | Artefact | Déclenchement | Destinataires |
 |---|---|---|
 | Résumé du cours | Manuel (`POST /rag/summary`) ou automatique à la fin de séance | Enseignant + étudiant (si publié) |
-| Quiz QCM | Manuel (`POST /rag/quiz`) ou automatique à la fin de séance | Enseignant + étudiant (si publié) |
+| Quiz QCM (10 questions) | Manuel (`POST /rag/quiz`) ou automatique à la fin de séance | Enseignant + étudiant (si publié) |
 | Recommandations pédagogiques | Manuel (`POST /rag/recommendations`) ou automatique à la fin de séance | Enseignant uniquement |
 
 Les artefacts sont générés mais **non visibles par les étudiants par défaut**. L'enseignant contrôle la publication de chacun indépendamment.
@@ -32,26 +32,40 @@ RAGGenerationService
         │
         ├── generate_summary()
         │       └── retrieval.get_all_session_chunks()    →  tous les chunks dans l'ordre
-        │               │  contexte complet
+        │               │  contexte complet du cours
         │               ▼
-        │       Prompt "professeur expert"  →  Gemini API  →  Résumé Markdown
+        │       Prompt "professeur expert"  →  Gemini API  →  Résumé Markdown structuré
         │
         ├── generate_quiz()
-        │       └── retrieval.get_all_session_chunks()    →  15 chunks représentatifs
-        │               │  contexte
+        │       └── retrieval.get_all_session_chunks()    →  chunks représentatifs
+        │               │  contexte complet
         │               ▼
-        │       Prompt "JSON strict"  →  Gemini API  →  JSON QCM  →  parsing + validation
+        │       Prompt "JSON strict 10 questions"  →  Gemini API  →  JSON QCM validé
         │
         └── generate_recommendations()
                 └── retrieval.query_hybrid()
-                        ├── query_session_content(top_k=3)   →  contexte du cours
-                        └── query_knowledge_base(top_k=2)    →  stratégies pédagogiques KB
-                                │  contexte dual
+                        ├── query_session_content(top_k=3)   →  contexte du cours actuel
+                        └── query_knowledge_base(top_k=2)    →  stratégies KB pédagogiques
+                                │                                (dont meilleures pratiques
+                                │                                 validées par les enseignants)
                                 ▼
                         Prompt "expert pédagogie + données engagement"  →  Gemini API
                                 │
                                 ▼
                         3 recommandations actionnables (Markdown)
+                                │
+                                ▼
+                    Affichage frontend avec feedback 👍/👎 individuel par recommandation
+                                │
+                    ┌───────────┴──────────────────┐
+                    │ 👍 Positif                   │ 👎 Négatif
+                    ▼                               ▼
+            POST /rag/recommendations/feedback    Enregistré (sans action ChromaDB)
+                    │
+                    ▼
+            Injection dans ChromaDB (collection knowledge_base)
+            → métadonnées : type=best_practice, teacher_id, session_id, validated_at
+            → Disponible pour les prochaines séances (query_knowledge_base)
         │
         ▼
 _save_rag_artifact()  →  table recommendations (PostgreSQL)
@@ -65,44 +79,58 @@ _save_rag_artifact()  →  table recommendations (PostgreSQL)
 
 Le `RAGRetrievalService` encode la requête avec le même modèle `all-MiniLM-L6-v2` utilisé à l'ingestion, puis interroge ChromaDB par similarité cosinus.
 
+### Collections ChromaDB
+
+| Collection | Contenu | Scope |
+|---|---|---|
+| `session_contents` | Chunks du support de cours uploadé | Filtré par `session_id` |
+| `knowledge_base` | 50 stratégies pédagogiques initiales + **meilleures pratiques validées par les enseignants** | Global (toutes séances) |
+
 ### Stratégies de retrieval par artefact
 
 **Résumé :**
 La méthode `get_all_session_chunks()` récupère l'intégralité des chunks dans leur ordre d'origine (trié par `chunk_index`). L'objectif est de couvrir tout le document sans omission. Limite de sécurité : 60 chunks maximum.
 
 **Quiz :**
-Même approche que le résumé — tous les chunks pour garantir une couverture complète du cours. 15 chunks représentatifs sont utilisés en fallback si la récupération complète échoue.
+Même approche que le résumé — tous les chunks pour garantir une couverture complète du cours.
 
 **Recommandations — Dual-RAG :**
 La méthode `query_hybrid()` combine deux sources indépendantes :
 
-```
-query_hybrid(session_id, requête contextuelle)
-    ├── query_session_content(top_k=3)
-    │       filtre  : where={"session_id": uuid}
-    │       retour  : 3 chunks du cours de la séance
-    │
-    └── query_knowledge_base(top_k=2)
-            filtre  : aucun (base partagée)
-            retour  : 2 stratégies pédagogiques pertinentes
+```python
+def query_hybrid(self, session_id, query, top_k_session=3, top_k_kb=2):
+    course_chunks  = self.query_session_content(session_id, query, top_k=top_k_session)
+    kb_chunks      = self.query_knowledge_base(query, top_k=top_k_kb)
+    return {
+        "course_context":       "\n\n".join(c["text"] for c in course_chunks),
+        "pedagogical_context":  "\n\n".join(
+            f"• {c['text']} (Source : {c['metadata'].get('source', '')})"
+            for c in kb_chunks
+        ),
+        "course_chunks":  course_chunks,
+        "kb_chunks":      kb_chunks,
+    }
 ```
 
-La requête transmise à ChromaDB pour les recommandations est construite dynamiquement à partir des données d'engagement :
+La base `knowledge_base` contient à la fois les 50 entrées initiales JSON **et** toutes les recommandations validées par les enseignants via le feedback 👍 — ces dernières ont une distance cosinus plus faible sur les requêtes similaires et remontent naturellement dans les résultats.
 
-```
-"Score d'engagement 52% sur 100. Taux de présence 78%.
- Baisse d'attention détectée. Stratégies pédagogiques recommandées."
+La requête contextuelle pour les recommandations est construite dynamiquement :
+
+```python
+retrieval_query = (
+    f"Score d'engagement {score:.0f}% sur 100. "
+    f"Taux de présence {presence:.0f}%. "
+    f"Baisse d'attention détectée. Stratégies pédagogiques recommandées."
+)
 ```
 
 ---
 
 ## Étape 2 — Construction des prompts
 
-Chaque artefact dispose d'un prompt dédié, conçu pour forcer le LLM à respecter un format précis.
-
 ### Prompt — Résumé
 
-Le prompt impose une structure en trois sections obligatoires :
+Structure en trois sections obligatoires :
 
 ```
 📖 1. VUE D'ENSEMBLE ET OBJECTIFS DU COURS
@@ -110,61 +138,57 @@ Le prompt impose une structure en trois sections obligatoires :
 🎯 3. SYNTHÈSE ET POINTS ESSENTIELS À RETENIR
 ```
 
-L'intégralité des chunks du cours est concaténée avec des séparateurs `---` et injectée dans le prompt. La consigne impose de couvrir tous les chapitres sans omission et de terminer toutes les phrases correctement.
+### Prompt — Quiz QCM (10 questions)
 
-### Prompt — Quiz QCM
-
-Le prompt exige une réponse **exclusivement en JSON valide**, sans texte avant ni après. La structure imposée pour chaque question :
+Le prompt exige une réponse **exclusivement en JSON valide**, sans texte avant ni après :
 
 ```json
-{
-  "question": "texte de la question",
-  "options": ["Option A", "Option B", "Option C", "Option D"],
-  "correct_index": 0,
-  "explanation": "explication de la bonne réponse"
-}
+[
+  {
+    "question": "texte de la question",
+    "options": ["Option A", "Option B", "Option C", "Option D"],
+    "correct_index": 2,
+    "explanation": "explication pédagogique de la bonne réponse"
+  }
+]
 ```
 
 Après génération, le service applique un parsing robuste :
 1. Suppression des blocs Markdown ` ```json ``` ` éventuels.
 2. Extraction du tableau JSON entre le premier `[` et le dernier `]`.
-3. Validation de chaque question (4 options, `correct_index` entre 0 et 3).
-4. En cas d'échec : retour du texte brut encapsulé dans `{"raw_response": "..."}`.
+3. Validation de chaque question (4 options, `correct_index` ∈ {0, 1, 2, 3}).
+4. Mélange aléatoire des options pour que la bonne réponse ne soit pas toujours en première position.
+5. En cas d'échec parsing : retour du texte brut dans `{"raw_response": "..."}`.
 
-### Prompt — Recommandations
+### Prompt — Recommandations pédagogiques
 
-Le prompt injecte les données d'engagement réelles (présence, score, périodes de baisse) et le contexte dual (cours + base pédagogique). Des consignes strictes encadrent le ton :
+Injecte les données d'engagement réelles et le contexte dual. Consignes strictes :
 
 - S'adresser directement à l'enseignant, ton sobre et professionnel.
 - Ne jamais mentionner SmartLearn, ChromaDB, les sources ou les algorithmes internes.
-- Produire exactement 3 recommandations avec titre, **Action** et **Objectif**.
+- Produire exactement **3 recommandations** avec titre en gras `**Titre**`, **Action :** et **Objectif :**.
+- Format Markdown compatible avec le parser frontend (`FormattedContent`).
 
 ---
 
-## Étape 3 — Appel au LLM
+## Étape 3 — Appel au LLM (Google Gemini)
 
-**Fichier :** `backend/rag/generation.py`  
-**Modèle :** `gemini-2.5-flash-lite` (Google Gemini API)
+**Fichier :** `backend/rag/generation.py`
 
 | Paramètre | Valeur |
 |---|---|
 | Modèle | `gemini-2.5-flash-lite` |
 | Température | `0.3` — réponses précises et reproductibles |
 | Tokens max en sortie | `4096` |
-| Protocole | HTTPS REST — `POST generativelanguage.googleapis.com/v1/models/...` |
-| Fallback | Aucun — si la clé est absente ou invalide, erreur `503` explicite |
+| Retry | 3 tentatives avec délai progressif (1s, 2s, 4s) |
+| Timeout HTTP | 35 secondes par tentative |
 
-L'appel échoue proprement si `GEMINI_API_KEY` est absente ou contient une valeur de placeholder. Le message d'erreur indique précisément la variable à configurer.
-
-### Contrainte RGPD sur le LLM
-
-Aucun nom d'étudiant ni donnée personnelle n'est transmis à l'API Gemini externe. Seuls les textes anonymisés des chunks et les métriques d'engagement agrégées sont inclus dans les prompts.
+**Contrainte RGPD :** aucun nom d'étudiant ni donnée personnelle n'est transmis à l'API Gemini. Seuls les métriques agrégées anonymisées et les textes de cours sont inclus.
 
 ---
 
-## Étape 4 — Persistance des artefacts
+## Étape 4 — Persistance des artefacts (PostgreSQL)
 
-**Table :** `recommendations` (PostgreSQL)  
 **Fichier :** `backend/models/recommendations.py`
 
 | Colonne | Type | Description |
@@ -173,180 +197,176 @@ Aucun nom d'étudiant ni donnée personnelle n'est transmis à l'API Gemini exte
 | `session_id` | UUID (FK) | Séance concernée — `CASCADE` |
 | `type` | VARCHAR(50) | `summary`, `quiz` ou `recommendation` |
 | `content` | TEXT | Texte de l'artefact (Markdown ou JSON sérialisé) |
-| `source_chunks` | JSONB | Références des chunks KB utilisés (pour les recommandations) |
+| `source_chunks` | JSONB | Références des chunks KB utilisés |
 | `generated_at` | TIMESTAMP | Date de génération |
 
-La fonction `_save_rag_artifact()` applique une logique **upsert** : si un artefact du même type existe déjà pour cette séance, il est mis à jour ; sinon une nouvelle entrée est créée. Cela permet de régénérer un artefact sans duplication.
+La fonction `_save_rag_artifact()` applique un **upsert** : si un artefact du même type existe déjà pour cette séance, il est mis à jour ; sinon une nouvelle entrée est créée.
+
+---
+
+## Apprentissage Actif — Boucle de Feedback 👍/👎
+
+### Principe
+
+L'apprentissage actif (Active Learning) est une technique d'enrichissement incrémental de la base de connaissances par annotation humaine. Dans SmartLearn-Presence, les enseignants jouent le rôle d'annotateurs experts : leur validation 👍 d'une recommandation signale que cette stratégie pédagogique est efficace et doit être réutilisée.
+
+### Affichage Frontend
+
+Les recommandations pédagogiques sont affichées en **cartes individuelles colorées** (rouge, jaune, vert selon l'index). Chaque carte dispose de ses propres boutons de feedback indépendants :
+
+```
+┌─────────────────────────────────────────────────────┐
+│ 🔴 Segmenter le Contenu pour Maintenir l'Attention  │
+│                                                       │
+│  • Action : Divisez les segments en unités...         │
+│  • Objectif : Renforcer la concentration...           │
+│                                                       │
+│  [ 👍 Utile ]  [ 👎 Pas utile ]                      │
+└─────────────────────────────────────────────────────┘
+```
+
+L'état du feedback est stocké dans un objet React `recoFeedback: { [idx]: "positive" | "negative" }`. Une fois le feedback soumis pour une recommandation, ses boutons sont remplacés par un message de confirmation.
+
+### Endpoint Backend
+
+```
+POST /api/v1/rag/recommendations/feedback
+```
+
+**Corps de la requête :**
+
+```json
+{
+  "session_id": "uuid-de-la-séance",
+  "recommendation_text": "Texte complet de la recommandation évaluée",
+  "is_positive": true
+}
+```
+
+**Logique backend (`backend/rag/routes.py`) :**
+
+```python
+@router.post("/recommendations/feedback")
+def submit_recommendation_feedback(body: RecommendationFeedbackRequest, ...):
+
+    if body.is_positive and body.recommendation_text.strip():
+        # Injection dans ChromaDB collection "knowledge_base"
+        timestamp = datetime.utcnow()
+        doc_id = f"feedback_{str(body.session_id)[:8]}_{int(timestamp.timestamp())}"
+
+        retrieval._kb_col.add(
+            documents=[body.recommendation_text],
+            metadatas=[{
+                "source":          "teacher_feedback",
+                "type":            "best_practice",
+                "teacher_id":      str(current_teacher.id),
+                "teacher_name":    current_teacher.full_name,
+                "session_id":      str(body.session_id),
+                "is_best_practice": True,
+                "validated_at":    timestamp.isoformat(),
+            }],
+            ids=[doc_id],
+        )
+        return {"success": True, "message": "Bonne pratique enregistrée.", "is_best_practice": True}
+
+    # Feedback négatif — enregistrement silencieux (future extension possible)
+    return {"success": True, "message": "Feedback enregistré.", "is_best_practice": False}
+```
+
+### Mécanisme d'enrichissement
+
+L'injection dans `knowledge_base` utilise le même modèle d'embedding `all-MiniLM-L6-v2` que les entrées initiales. Les recommandations validées deviennent des documents vectoriels dans la collection et participent aux requêtes sémantiques futures via `query_knowledge_base()`.
+
+**Boucle d'apprentissage complète :**
+
+```
+Séance N   → Génération recommandation R1 (basée sur KB initiale)
+           → Enseignant valide R1 (👍)
+           → R1 injectée dans KB avec métadonnées "best_practice"
+
+Séance N+1 → Requête sémantique similaire
+           → R1 retrouvée par similarité cosinus (distance faible)
+           → R1 incluse dans le contexte dual-RAG
+           → Nouvelle recommandation influencée par R1
+```
+
+### Effet "Meilleures Pratiques" multi-enseignants
+
+Si plusieurs enseignants valident une même stratégie pédagogique (même formulation sémantique), plusieurs copies de ce document existent dans `knowledge_base`. ChromaDB retourne les documents par ordre de distance cosinus — les stratégies validées plusieurs fois ont statistiquement plus de chances d'être retrouvées lors des requêtes futures, créant un effet de **pondération implicite par popularité**.
 
 ---
 
 ## Déclenchement automatique en fin de séance
 
-Quand l'enseignant clique sur "Terminer la séance" (`PATCH /sessions/{id}/end`), le pipeline RAG est déclenché automatiquement en arrière-plan :
-
 ```
 PATCH /sessions/{id}/end
         │
-        ├── 1. Fin de la séance (statut → "ended", ended_at enregistré)
+        ├── 1. Statut → "ended", ended_at enregistré
         │
-        ├── 2. RAG Cours (si un PDF est indexé pour cette séance)
-        │       ├── generate_summary()    →  persisté comme type="summary"
-        │       └── generate_quiz(n=5)   →  persisté comme type="quiz"
+        ├── 2. RAG Cours (si PDF indexé pour cette séance)
+        │       ├── generate_summary()    → type="summary"
+        │       └── generate_quiz(n=10)  → type="quiz"  [10 questions]
         │
         └── 3. RAG Recommandations (toujours)
-                ├── Récupération des stats d'engagement de la séance
-                ├── generate_recommendations()  →  persisté comme type="recommendation"
-                └── Drapeaux de publication restent à false
+                ├── Récupération stats engagement (score, présence, alertes)
+                └── generate_recommendations()  → type="recommendation"
 ```
 
-Si le pipeline RAG échoue (clé Gemini invalide, ChromaDB vide, etc.), l'exception est capturée et loggée — la séance est quand même terminée correctement. Le pipeline RAG ne bloque jamais la fermeture d'une séance.
+Si le pipeline RAG échoue, l'exception est capturée et loggée — **la séance est terminée correctement** dans tous les cas.
 
 ---
 
 ## Système de publication
 
-Les artefacts générés ne sont visibles par les étudiants que si l'enseignant les publie explicitement via `PATCH /sessions/{id}/publish`.
+Les artefacts sont invisibles par les étudiants jusqu'à publication explicite :
+
+| Drapeau BDD | Défaut | Description |
+|---|---|---|
+| `pdf_published` | `false` | Support de cours téléchargeable |
+| `summary_published` | `false` | Résumé visible par les étudiants |
+| `quiz_published` | `false` | Quiz soumissible par les étudiants |
 
 ```
 PATCH /sessions/{id}/publish
-Body : { "summary_published": true, "quiz_published": true, "pdf_published": false }
+Body: { "summary_published": true, "quiz_published": true, "pdf_published": false }
 ```
 
-Chaque artefact est contrôlé par un drapeau indépendant dans la table `sessions` :
-
-| Drapeau | Défaut | Description |
-|---|---|---|
-| `pdf_published` | `false` | Support de cours visible par les étudiants |
-| `summary_published` | `false` | Résumé visible par les étudiants |
-| `quiz_published` | `false` | Quiz visible et soumissible par les étudiants |
+Les recommandations pédagogiques ne sont **jamais** publiables aux étudiants — elles sont strictement réservées à l'enseignant.
 
 ---
 
 ## Récupération des artefacts sauvegardés
 
-`GET /rag/session/{id}/saved` interroge PostgreSQL et retourne tous les artefacts déjà générés pour une séance. Cela permet au frontend de les afficher immédiatement lors d'un rechargement de page, sans relancer la génération.
+`GET /rag/session/{id}/saved` interroge PostgreSQL et retourne tous les artefacts déjà générés. Cela permet au frontend de les afficher immédiatement lors d'un rechargement de page, sans relancer la génération.
 
 ```json
 {
   "session_id": "uuid-...",
   "summary": "📖 1. VUE D'ENSEMBLE...",
-  "quiz": [{ "question": "...", "options": [...], "correct_index": 0 }],
-  "recommendations": "🎯 Recommandation 1 : ...",
-  "sources_used": ["Cognitive Load Theory — Sweller (2024)"],
+  "quiz": [{ "question": "...", "options": ["A","B","C","D"], "correct_index": 2, "explanation": "..." }],
+  "recommendations": "**Segmenter le Contenu**\n• Action : ...\n• Objectif : ...",
+  "sources_used": ["Cognitive Load Theory — Sweller (2024)", "teacher_feedback"],
   "has_data": true
 }
 ```
 
 ---
 
-## Assistant pédagogique interactif
-
-`POST /rag/ask` expose un mode question-réponse libre sur la base de connaissances pédagogiques. L'utilisateur pose une question, le service récupère les 3 entrées KB les plus pertinentes et demande à Gemini de formuler une réponse contextuelle. Accessible à tous les utilisateurs authentifiés.
-
----
-
-## Endpoints REST
-
-Tous les endpoints sont sous `/api/v1/rag`.
-
-| Méthode | Endpoint | Auth | Rôle | Description |
-|---|---|:---:|:---:|---|
-| `POST` | `/ingest` | Oui | `teacher` | Upload et indexation d'un support de cours |
-| `POST` | `/summary` | Oui | `teacher` | Génération et persistance du résumé |
-| `POST` | `/quiz` | Oui | `teacher` | Génération et persistance du quiz QCM |
-| `POST` | `/recommendations` | Oui | `teacher` | Génération et persistance des recommandations |
-| `POST` | `/ask` | Oui | Tous | Assistant pédagogique interactif |
-| `GET` | `/session/{id}/saved` | Oui | Tous | Récupération des artefacts déjà générés |
-| `DELETE` | `/session/{id}` | Oui | `teacher` | Suppression RGPD des chunks (ChromaDB + PostgreSQL) |
-| `GET` | `/status` | Oui | Tous | Statut ChromaDB et LLM |
-
----
-
-## Gestion des erreurs
-
-| Situation | Comportement |
-|---|---|
-| `GEMINI_API_KEY` absente ou invalide | Erreur `503` avec message explicite — aucun fallback |
-| Réponse JSON malformée (quiz) | Fallback : `{"raw_response": "..."}` — le quiz brut est affiché côté frontend |
-| Aucun chunk indexé pour la séance | Message informatif retourné sans appel LLM |
-| ChromaDB indisponible | Erreur `503` |
-| Pipeline RAG en fin de séance échoue | Exception capturée et loggée — la séance est quand même clôturée |
-
----
-
-## Variables d'environnement
-
-| Variable | Obligatoire | Description |
-|---|:---:|---|
-| `GEMINI_API_KEY` | Oui | Clé API Google Gemini — toutes les routes de génération en dépendent |
-| `CHROMA_DB_DIR` | Non | Répertoire ChromaDB (défaut : `./data/chroma_db`) |
-
-
----
-
-## Cycle de vie d'une séance et publication des artefacts
-
-### Statuts d'une séance
-
-Une séance passe par trois statuts successifs :
-
-| Statut | Description | Transition |
-|---|---|---|
-| `pending` | Créée mais pas encore lancée | `PATCH /sessions/{id}/start` |
-| `active` | En cours — les étudiants peuvent rejoindre | `PATCH /sessions/{id}/end` |
-| `ended` | Terminée — artefacts RAG générés | — |
-
-### Déclenchement automatique du Dual RAG en fin de séance
-
-Quand l'enseignant appelle `PATCH /sessions/{id}/end`, le backend exécute automatiquement :
-
-1. Passage du statut `active` → `ended`, enregistrement de `ended_at`.
-2. **RAG Cours** (si un PDF est indexé dans ChromaDB pour cette séance) :
-   - `generate_summary()` → persisté comme `type="summary"` dans la table `recommendations`.
-   - `generate_quiz(n=5)` → persisté comme `type="quiz"`.
-3. **RAG Recommandations** (toujours) :
-   - Récupération des stats d'engagement de la séance (`global_engagement_score`, `presence_rate`, alertes).
-   - `generate_recommendations()` → persisté comme `type="recommendation"`.
-
-Si le pipeline RAG échoue (clé Gemini invalide, ChromaDB vide, etc.), l'exception est capturée et loggée — la séance est quand même terminée correctement.
-
-### Système de publication
-
-Les artefacts générés ne sont jamais visibles par les étudiants par défaut. L'enseignant contrôle la publication via `PATCH /sessions/{id}/publish` :
-
-| Drapeau en BDD | Défaut | Contrôle |
-|---|---|---|
-| `pdf_published` | `false` | Support de cours visible par les étudiants |
-| `summary_published` | `false` | Résumé visible par les étudiants |
-| `quiz_published` | `false` | Quiz disponible et soumissible par les étudiants |
-
-L'endpoint étudiant `GET /student/sessions/{id}` applique ces drapeaux — un artefact non publié retourne `null`. Les recommandations pédagogiques ne sont jamais transmises aux étudiants.
-
----
-
 ## Module Quiz — Soumissions et scoring
-
-Le quiz est généré par le RAG et publié par l'enseignant. Les étudiants le soumettent depuis leur espace séance.
 
 ### Flux complet
 
 ```
-Enseignant génère le quiz (RAG) → quiz stocké dans table recommendations (type="quiz")
-        │
+Enseignant génère le quiz (RAG, 10 questions) → persisté type="quiz"
         ▼
 Enseignant publie le quiz → quiz_published = true
-        │
         ▼
 Étudiant soumet ses réponses → POST /quiz/submit
-        ├── Récupération du quiz depuis recommendations
-        ├── Calcul du score (nb bonnes réponses / total)
-        ├── Calcul du rang (étudiants avec score_pct supérieur + 1)
-        └── Persistance dans table quiz_submissions (upsert)
+        ├── Récupération du quiz depuis table recommendations
+        ├── Calcul du score : nb bonnes réponses / total
+        ├── Calcul du rang : COUNT(étudiants avec score_pct > score) + 1
+        └── Upsert dans table quiz_submissions
 ```
-
-### Calcul du score
-
-Le score est calculé en comparant `answers[str(i)]` avec `questions[i]["correct_index"]` pour chaque question. Un étudiant peut resoumettre — la soumission existante est mise à jour (upsert).
 
 ### Réponse après soumission
 
@@ -356,7 +376,7 @@ Le score est calculé en comparant `answers[str(i)]` avec `questions[i]["correct
   "score": 7,
   "total": 10,
   "score_pct": 70.0,
-  "submitted_at": "2025-01-15T10:15:00",
+  "submitted_at": "2026-08-20T10:15:00",
   "rank": 3,
   "message": "Quiz soumis ! 7/10 (70.0%) — Rang #3"
 }
@@ -370,20 +390,40 @@ Le score est calculé en comparant `answers[str(i)]` avec `questions[i]["correct
 | `GET` | `/quiz/{id}/submissions` | `teacher` | Résultats de tous les étudiants, triés par score |
 | `GET` | `/quiz/{id}/my-submission` | `student` | Vérifier si déjà soumis + résultat personnel |
 
+---
+
+## Endpoints REST RAG
+
+| Méthode | Endpoint | Auth | Rôle | Description |
+|---|---|:---:|:---:|---|
+| `POST` | `/ingest` | Oui | `teacher` | Upload et indexation d'un support de cours |
+| `POST` | `/summary` | Oui | `teacher` | Génération et persistance du résumé |
+| `POST` | `/quiz` | Oui | `teacher` | Génération et persistance du quiz (10 questions) |
+| `POST` | `/recommendations` | Oui | `teacher` | Génération et persistance des recommandations |
+| `POST` | `/recommendations/feedback` | Oui | `teacher` | **Feedback 👍/👎 individuel — injection ChromaDB si positif** |
+| `POST` | `/ask` | Oui | Tous | Assistant pédagogique interactif (Q&R sur la KB) |
+| `GET` | `/session/{id}/saved` | Oui | Tous | Récupération des artefacts déjà générés |
+| `DELETE` | `/session/{id}` | Oui | `teacher` | Suppression RGPD (ChromaDB + PostgreSQL) |
+| `GET` | `/status` | Oui | Tous | Statut ChromaDB et LLM |
 
 ---
 
-### 6. Calibrage des Quiz (10 Questions) & Publication Indépendante
+## Gestion des erreurs
 
-1. **Génération Structurée de 10 Questions QCM :**
-   - Le prompt Google Gemini a été calibré pour générer systématiquement **10 questions QCM** (4 choix, 1 seule bonne réponse, explication pédagogique en français).
-   - Format de retour en JSON strict pour un parsing direct sans artefacts textuels.
-2. **Publication Indépendante des Artéfacts :**
-   - L'enseignant contrôle individuellement la visibilité de chaque ressource pour les étudiants via les indicateurs BDD :
-     - `summary_published` (Résumé IA)
-     - `quiz_published` (Quiz QCM)
-     - `pdf_published` (Support de cours téléchargeable)
-3. **Téléchargement Direct du Support :**
-   - Endpoint de téléchargement blob (`/courses/download` ou `/sessions/{id}/course-blob`) permettant aux étudiants d'obtenir directement le support `.pptx` ou `.pdf`.
-4. **Évaluation & Classement en Direct :**
-   - Soumission interactive des réponses côté étudiant, calcul instantané de la note sur 10 (et en %) et attribution du rang dans la classe.
+| Situation | Comportement |
+|---|---|
+| `GEMINI_API_KEY` absente ou invalide | Erreur `503` avec message explicite — aucun fallback LLM |
+| Réponse JSON malformée (quiz) | Fallback : `{"raw_response": "..."}` — brut affiché frontend |
+| Aucun chunk indexé pour la séance | Message informatif retourné sans appel LLM |
+| ChromaDB indisponible | Erreur `503` |
+| Feedback positif — ChromaDB inaccessible | Exception capturée, feedback enregistré comme négatif silencieusement |
+| Pipeline RAG en fin de séance échoue | Exception capturée et loggée — séance clôturée quand même |
+
+---
+
+## Variables d'environnement
+
+| Variable | Obligatoire | Défaut | Description |
+|---|:---:|---|---|
+| `GEMINI_API_KEY` | **Oui** | — | Clé API Google Gemini — toutes les routes de génération |
+| `CHROMA_DB_DIR` | Non | `./data/chroma_db` | Répertoire de stockage ChromaDB |

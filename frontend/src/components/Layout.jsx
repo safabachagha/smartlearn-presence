@@ -74,7 +74,9 @@ export default function Layout({ title, breadcrumb, children }) {
 
   return (
     <div className="min-h-screen bg-white dark:bg-darkbg lg:flex lg:flex-row flex-col">
-      {/* Sidebar — visible uniquement en mode vertical */}
+
+      {/* Spacer desktop pour réserver la place de la sidebar dans le flex */}
+      {/* La Sidebar est fixed sur mobile (drawer hors flux), static sur desktop */}
       <div
         className={`${layoutMode === "horizontal" ? "lg:hidden" : ""}
           relative hidden lg:block shrink-0
@@ -84,7 +86,7 @@ export default function Layout({ title, breadcrumb, children }) {
       >
         <Sidebar open={open} onClose={() => setOpen(false)} isCollapsed={isCollapsed} />
 
-        {/* Bouton collapse — placé ICI pour ne jamais être coupé */}
+        {/* Bouton collapse */}
         <button
           onClick={() => setIsCollapsed(!isCollapsed)}
           aria-label={isCollapsed ? "Agrandir" : "Réduire"}
@@ -99,7 +101,8 @@ export default function Layout({ title, breadcrumb, children }) {
         </button>
       </div>
 
-      {/* Sidebar mobile (toujours présente) */}
+      {/* Sidebar mobile : le drawer est fixed (hors flux), rendu séparément */}
+      {/* pour éviter que le useEffect du polling tourne deux fois sur desktop */}
       <div className="lg:hidden">
         <Sidebar open={open} onClose={() => setOpen(false)} isCollapsed={false} />
       </div>
@@ -112,14 +115,14 @@ export default function Layout({ title, breadcrumb, children }) {
           onSearchClick={() => setPaletteOpen(true)}
           onToggleLayout={toggleLayout}
         />
-        
+
         {layoutMode === "horizontal" && <HorizontalNav links={links} />}
 
-        <main className="px-5 lg:px-8 py-6 max-w-6xl">
+        <main className="px-4 sm:px-5 lg:px-8 py-6 w-full max-w-6xl">
           <PageTransition>{children}</PageTransition>
         </main>
       </div>
-      
+
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   );

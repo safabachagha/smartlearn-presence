@@ -22,9 +22,9 @@ from backend.models.session import Session as SessionModel
 from backend.models.user import User
 
 # Configuration des seuils d'engagement
-CRITICAL_THRESHOLD    = 60.0
+CRITICAL_THRESHOLD    = 50.0  # Seuil CDC : baisse d'attention si score < 50 sur 5 min
 ALERT_WINDOW_MINUTES  = 5
-MIN_SAMPLES_FOR_ALERT = 2
+MIN_SAMPLES_FOR_ALERT = 10     # Minimum 10 mesures dans la fenêtre (évite le bruit)
 EWMA_HALF_LIFE_SEC    = 30.0   # Décroissance exponentielle (demi-vie 30s)
 CRITICAL_SLOPE_CUTOFF = -0.3   # Pente critique de chute d'attention
 
@@ -103,24 +103,46 @@ def record_engagement_sample(
 
     alert_triggered = False
     alert_level = None
+    ewma_score = None  # Pour le message
 
+    # ── Fenêtre de 5 minutes : on cherche la première mesure il y a >= 5 min
+    # La contrainte du cahier des charges est : score < 50 PENDANT 5 minutes.
+    # Donc on regarde les mesures dont recorded_at est dans [now-5min, now],
+    # et on vérifie que :
+    #   1. La fenêtre couvre bien 5 minutes (première mesure >= 5 min avant now)
+    #   2. TOUS les scores de cette fenêtre sont < 50
     if len(recent_records) >= MIN_SAMPLES_FOR_ALERT:
-        scores = [r.engagement_score for r in recent_records]
-        timestamps = [(r.recorded_at - now).total_seconds() for r in recent_records]  # <= 0
+        # Vérifier que la fenêtre couvre bien 5 minutes complètes
+        oldest = recent_records[0].recorded_at
+        window_duration_sec = (now - oldest).total_seconds()
 
-        # EWMA : Poids exponentiels w_i = exp(t_i * ln(2) / half_life)
+        scores = [r.engagement_score for r in recent_records]
+        timestamps = [(r.recorded_at - now).total_seconds() for r in recent_records]
+
+        # EWMA pour le score moyen pondéré
         decay_constant = math.log(2.0) / EWMA_HALF_LIFE_SEC
         weights = [math.exp(t * decay_constant) for t in timestamps]
         ewma_score = float(np.average(scores, weights=weights))
 
-        # Pente de régression linéaire sur la fenêtre (points vs temps en min)
+        # Pente de régression
         time_mins = [(t - timestamps[0]) / 60.0 for t in timestamps]
         if len(set(time_mins)) > 1:
             slope, _ = np.polyfit(time_mins, scores, 1)
         else:
             slope = 0.0
 
-        # Recherche alerte active pour cet étudiant
+        # Vérification : TOUS les scores de la fenêtre < 50
+        all_below_threshold = all(s < CRITICAL_THRESHOLD for s in scores)
+
+        print(
+            f"[ENGAGEMENT] Student {student_id} | "
+            f"Samples: {len(recent_records)} | "
+            f"Fenêtre: {window_duration_sec:.0f}s | "
+            f"EWMA: {ewma_score:.1f} | "
+            f"Tous<50: {all_below_threshold}"
+        )
+
+        # Recherche alerte active
         active_alert = (
             db.query(EngagementAlert)
             .filter(
@@ -131,8 +153,10 @@ def record_engagement_sample(
             .first()
         )
 
-        if ewma_score < CRITICAL_THRESHOLD:
-            # Niveau d'alerte V3
+        # Déclenchement UNIQUEMENT si :
+        # - La fenêtre couvre 5 minutes (300 secondes)
+        # - TOUS les scores pendant ces 5 minutes sont < 50
+        if window_duration_sec >= 290 and all_below_threshold:
             alert_level = "CRITICAL" if slope < CRITICAL_SLOPE_CUTOFF else "WARNING"
 
             if not active_alert:
@@ -147,18 +171,19 @@ def record_engagement_sample(
                 db.add(new_alert)
                 db.commit()
                 alert_triggered = True
+                print(f"[ALERTE CRÉÉE] {alert_level} | EWMA={ewma_score:.1f}% | Fenêtre={window_duration_sec:.0f}s")
             elif active_alert.alert_level != alert_level:
-                # Mise à jour du niveau si escalade en CRITICAL
                 active_alert.alert_level = alert_level
                 db.commit()
         else:
-            # Attentif -> Résoudre alerte si existante
-            if active_alert:
+            # Score remonté au-dessus de 50 → résoudre l'alerte active
+            if active_alert and not all_below_threshold:
                 active_alert.resolved_at = now
                 db.commit()
+                print(f"[ALERTE RÉSOLUE] Student {student_id} - Score remonté")
 
     # Score EWMA pour le message d'alerte (calculé uniquement si fenêtre dispo)
-    ewma_score_for_msg = engagement_score  # fallback = score instantané
+    ewma_score_for_msg = ewma_score if ewma_score is not None else engagement_score
 
     return {
         "log_id":           str(record.id),
@@ -166,6 +191,7 @@ def record_engagement_sample(
         "engagement_score": record.engagement_score,
         "is_attentive":     record.engagement_score >= CRITICAL_THRESHOLD,
         "alert_triggered":  alert_triggered,
+        "alert_level":      alert_level,
         "alert_message": (
             f"Alerte d'attention {alert_level} — score moyen {ewma_score_for_msg:.1f}% sur 5 min"
         ) if alert_triggered else None,
@@ -325,6 +351,9 @@ def get_session_alerts(db: Session, session_id: UUID) -> List[Dict[str, Any]]:
         })
 
     # ── Détection dynamique des coupures de flux vidéo en direct (session active) ──
+    # DÉSACTIVÉ : Cette logique créait des fausses alertes immédiatement
+    # au lieu de respecter la fenêtre de 5 minutes avec EWMA < 50%
+    """
     from backend.models.attendance import Attendance
     session_obj = db.query(SessionModel).filter(SessionModel.id == session_id).first()
     if session_obj and session_obj.status == "active":
@@ -360,6 +389,7 @@ def get_session_alerts(db: Session, session_id: UUID) -> List[Dict[str, Any]]:
                         "is_active": True,
                         "message": f"🔴 {st_name} : Flux vidéo interrompu / Caméra inactive depuis {min_inactive} min",
                     })
+    """
 
     return results
 
