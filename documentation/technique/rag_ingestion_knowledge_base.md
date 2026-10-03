@@ -177,7 +177,7 @@ La requête est encodée avec le même modèle `all-MiniLM-L6-v2`, puis ChromaDB
 
 | Paramètre | Valeur par défaut |
 |---|---|
-| Top-K pour le résumé | 20 chunks (ou tous les chunks via `get_all_session_chunks`) |
+| Stratégie Résumé / Quiz | Hybride : Récupération exhaustive ordonnée (`get_all_session_chunks`, max 60) avec fallback sémantique Top-K=20 (résumé) / Top-K=15 (quiz) |
 | Top-K pour le quiz | 15 chunks |
 | Top-K hybride (cours) | 3 chunks |
 | Top-K hybride (KB) | 2 chunks |

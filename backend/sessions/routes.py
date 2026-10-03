@@ -1,3 +1,5 @@
+import time
+from backend.benchmark_logger import log_benchmark
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Request
 from sqlalchemy.orm import Session
 from uuid import UUID
@@ -97,15 +99,10 @@ def end_session(
         generation = _get_generation_service()
         sid_str = str(session_id)
 
-        # 1. RAG Cours (Résumé + Quiz)
+        # 1. RAG Cours (Résumé automatique du cours — le quiz reste à la demande de l'enseignant)
         summary = generation.generate_summary(session_id=sid_str)
         if summary:
             _save_rag_artifact(db, sid_str, "summary", summary)
-
-        quiz = generation.generate_quiz(session_id=sid_str, num_questions=5)
-        if quiz:
-            import json
-            _save_rag_artifact(db, sid_str, "quiz", json.dumps(quiz, ensure_ascii=False))
 
         # 2. RAG Général (Recommandations pédagogiques)
         stats = get_session_engagement_stats(db=db, session_id=session_id)
@@ -398,7 +395,10 @@ async def join_session(
         )
 
     # 4. Lecture et traitement de la photo webcam
+    t_face_total_start = time.perf_counter()
     image_bytes = await file.read()
+    if image_bytes:
+        log_benchmark("backend_webcam_frame_size_ko", len(image_bytes) / 1024.0)
     try:
         current_embedding = await extract_face_embedding(image_bytes)
     except ValueError as e:
@@ -424,6 +424,10 @@ async def join_session(
     # 6. Comparaison des visages (similarité cosinus)
     similarity_score, is_match = compare_embeddings(current_embedding, reference_embedding)
     
+    # Mesure du temps total de bout en bout
+    t_face_total_ms = (time.perf_counter() - t_face_total_start) * 1000
+    log_benchmark("backend_face_recognition_total", t_face_total_ms)
+
     rounded_similarity = round(similarity_score, 2)
     if rounded_similarity >= 0.50:
         is_match = True

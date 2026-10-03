@@ -62,3 +62,4 @@ data/course_materials/*
 
 .pytest_cache/
 data/test_chroma/
+data/benchmark_latencies.csv

@@ -1,3 +1,4 @@
+from ai_engine.benchmark_logger import log_benchmark
 """
 Pipeline principal de traitement facial : YOLO v8 → Crop/Align → ArcFace.
 
@@ -119,6 +120,7 @@ def process_face_image(image_bytes: bytes) -> PipelineResult:
     yolo_start = time.perf_counter()
     detections = detector.detect(image)
     yolo_time_ms = (time.perf_counter() - yolo_start) * 1000
+    log_benchmark("yolo_face_detection", yolo_time_ms)
 
     logger.info(
         f"[YOLO] {len(detections)} visage(s) détecté(s) en {yolo_time_ms:.1f} ms"
@@ -153,9 +155,11 @@ def process_face_image(image_bytes: bytes) -> PipelineResult:
     arcface_start = time.perf_counter()
     embedding = embedder.get_embedding(face_crop_112)
     arcface_time_ms = (time.perf_counter() - arcface_start) * 1000
+    log_benchmark("arcface_face_embedding", arcface_time_ms)
 
     # ── Étape 5 : Métriques de performance ───────────────────────────────────
     total_time_ms = (time.perf_counter() - pipeline_start) * 1000
+    log_benchmark("face_pipeline_ai_total", total_time_ms)
     meets_target = total_time_ms < LATENCY_TARGET_MS
 
     logger.info(

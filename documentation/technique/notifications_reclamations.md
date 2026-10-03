@@ -28,9 +28,9 @@ CREATE INDEX ix_notifications_is_read ON notifications(is_read);
 - `PATCH /api/v1/notifications/read-all` : Marque toutes les notifications de l'utilisateur comme lues.
 
 ### 1.3 Intégration Frontend & Badge Temps Réel
-- Le composant [`Sidebar.jsx`](file:///c:/Users/Lenovo/Desktop/smartlearn-presence/frontend/src/components/Sidebar.jsx) interroge l'API toutes les 2.5 secondes.
+- Le composant [`Sidebar.jsx`](../../frontend/src/components/Sidebar.jsx) interroge l'API toutes les 2.5 secondes.
 - Si des notifications non-lues existent (`is_read == false`), une pastille rouge animée affiche le décompte exact.
-- La page [`NotificationsPage.jsx`](file:///c:/Users/Lenovo/Desktop/smartlearn-presence/frontend/src/pages/NotificationsPage.jsx) permet de filtrer, consulter et marquer comme lues les notifications.
+- La page [`NotificationsPage.jsx`](../../frontend/src/pages/NotificationsPage.jsx) permet de filtrer, consulter et marquer comme lues les notifications.
 
 ---
 

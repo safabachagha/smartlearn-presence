@@ -42,9 +42,9 @@ Ce glossaire regroupe l'ensemble des termes techniques, acronymes et concepts ut
 | **Formule CDC** | Cahier Des Charges — Section 4.3 | Formule de calcul du score d'engagement global : `engagement = (0.4 × présence + 0.3 × regard + 0.3 × expression) × 100`. |
 | **EWMA** | Exponentially Weighted Moving Average | Moyenne mobile pondérée exponentiellement. Utilisée pour les alertes d'engagement. Demi-vie 30 secondes : `w_i = exp(t_i × ln2 / 30)`. |
 | **Gaussienne 2D** | — | Fonction mathématique utilisée pour convertir les angles yaw/pitch en score de focalisation : `exp(-(yaw² + pitch²) / (2σ²))`, σ = 20° (fovea humaine). |
-| **Seuil critique** | — | Score d'engagement en dessous duquel une alerte est déclenchée. Valeur par défaut : **60%**. Configurable via `ENGAGEMENT_THRESHOLD`. |
-| **Alerte WARNING** | — | Alerte déclenchée quand EWMA < 60% avec une pente de régression ≥ −0.3 (baisse stable). |
-| **Alerte CRITICAL** | — | Alerte déclenchée quand EWMA < 60% avec une pente de régression < −0.3 (chute rapide de l'attention). |
+| **Seuil critique** | — | Score d'engagement en dessous duquel une alerte est déclenchée. Valeur par défaut : **50%** (conforme cahier des charges). Configurable via `ENGAGEMENT_THRESHOLD`. |
+| **Alerte WARNING** | — | Alerte déclenchée quand EWMA < 50% avec une pente de régression ≥ −0.3 (baisse stable). |
+| **Alerte CRITICAL** | — | Alerte déclenchée quand EWMA < 50% avec une pente de régression < −0.3 (chute rapide de l'attention). |
 | **Drop-Oldest** | — | Stratégie de gestion de la file d'attente asynchrone du module engagement. Quand la queue est pleine (100 frames), la frame la plus ancienne est abandonnée. |
 
 ---
@@ -58,7 +58,7 @@ Ce glossaire regroupe l'ensemble des termes techniques, acronymes et concepts ut
 | **Chunking** | — | Découpage d'un document en fragments de 500 caractères (chevauchement 50) via `RecursiveCharacterTextSplitter`. Chaque chunk est indexé indépendamment dans ChromaDB. |
 | **all-MiniLM-L6-v2** | — | Modèle sentence-transformers utilisé pour l'encodage des chunks et des requêtes. Produit des vecteurs de 384 dimensions. Exécuté localement (aucun appel externe). |
 | **ChromaDB** | — | Base de données vectorielle open source. Stocke les embeddings de chunks avec leurs métadonnées. Deux collections : `session_contents` et `knowledge_base`. |
-| **Top-K** | — | Nombre de chunks retournés par ChromaDB lors d'une requête sémantique. Valeurs utilisées : 20 (résumé), 15 (quiz), 3+2 (Dual-RAG). |
+| **Top-K** | — | Nombre de chunks retournés par ChromaDB. Mode principal : récupération exhaustive ordonnée (`get_all_session_chunks`, max 60). Fallback sémantique : Top-K=20 (résumé), Top-K=15 (quiz). Dual-RAG Recommandations : 3 chunks cours + 2 chunks base pédagogique. |
 | **Température LLM** | — | Paramètre de créativité du LLM (0.0 = déterministe, 1.0 = très créatif). Valeur utilisée : **0.3** pour des réponses précises et reproductibles. |
 | **Gemini** | Google Gemini 2.5 Flash Lite | LLM exclusif du module RAG. Appelé via l'API Google (`generativelanguage.googleapis.com`). Aucun fallback — si la clé est absente, toutes les routes RAG retournent `503`. |
 | **Base KB** | Base de Connaissances | Fichier `knowledge_base_50_entries.json` — 50 stratégies pédagogiques validées issues de la littérature scientifique. Ingérée une seule fois au démarrage. |

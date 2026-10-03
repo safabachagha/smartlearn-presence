@@ -27,7 +27,7 @@ SmartLearn-Presence est une application **client-serveur en architecture 3-tiers
 | Service | Responsabilité | Endpoints clés |
 |---|---|---|
 | **Auth** | JWT, comptes, consentement RGPD, reset MDP | `/auth/login`, `/auth/me`, `/auth/register` |
-| **Vision** | Orchestration reconnaissance faciale (délègue à AI Engine) | `/vision/register-face`, `/vision/identify` |
+| **Vision & Présence** | Enrôlement facial & pointage biométrique (délègue à AI Engine) | `/vision/register-face`, `/sessions/{id}/join` |
 | **Engagement** | Réception frames WebP/JPEG, persistance, alertes EWMA 5 min | `/engagement/frame`, `/engagement/session/{id}/alerts` |
 | **RAG** | Ingestion, retrieval dual, génération, feedback 👍/👎 | `/rag/recommendations`, `/rag/recommendations/feedback` |
 | **Sessions** | Cycle de vie, Teams, anonymisation, comparateur, publication | `/sessions/`, `/sessions/{id}/toggle-anonymization`, `/sessions/compare` |

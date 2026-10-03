@@ -35,6 +35,7 @@ from ai_engine.face_recognition.detector import YOLOFaceDetector
 from ai_engine.engagement.gaze_l2cs import GazeEstimatorL2CS
 from ai_engine.engagement.emotion_hsemotion import EmotionRecognizerHSE
 from ai_engine.engagement.smoothing import EngagementSmoother
+from ai_engine.benchmark_logger import log_benchmark
 
 logger = logging.getLogger(__name__)
 
@@ -193,7 +194,10 @@ class EngagementPipeline:
 
         # 1. Détection faciale YOLO
         detector   = YOLOFaceDetector.get_instance()
+        t_yolo_start = time.perf_counter()
         detections = detector.detect(frame)
+        t_yolo_ms   = (time.perf_counter() - t_yolo_start) * 1000
+        log_benchmark("engagement_yolo_detection", t_yolo_ms)
 
         if not detections:
             elapsed = (time.perf_counter() - t0) * 1000
@@ -208,12 +212,18 @@ class EngagementPipeline:
 
         # 3. Gaze (L2CS-Net)
         gaze_engine = GazeEstimatorL2CS.get_instance()
+        t_gaze_start = time.perf_counter()
         gaze_score, raw_yaw, raw_pitch, gaze_direction = gaze_engine.estimate(crop)
+        t_gaze_ms   = (time.perf_counter() - t_gaze_start) * 1000
+        log_benchmark("engagement_l2cs_gaze", t_gaze_ms)
 
         # 4. Expression (HSEmotion)
         try:
             emotion_engine = EmotionRecognizerHSE.get_instance()
+            t_emo_start = time.perf_counter()
             emotion_label, expression_score, raw_valence, _ = emotion_engine.predict(crop)
+            t_emo_ms   = (time.perf_counter() - t_emo_start) * 1000
+            log_benchmark("engagement_hsemotion", t_emo_ms)
         except RuntimeError:
             logger.warning("[EngagementPipeline] HSEmotion indisponible, expression=0.5")
             emotion_label     = "neutral"
@@ -236,6 +246,7 @@ class EngagementPipeline:
         engagement   = round(float(np.clip(engagement, 0.0, 100.0)), 1)
         is_attentive = engagement >= ALERT_THRESHOLD
         elapsed_ms   = (time.perf_counter() - t0) * 1000
+        log_benchmark("engagement_pipeline_ai_total", elapsed_ms)
 
         logger.info(
             f"[EngagementPipeline] student={str(student_id or 'global')[:8]}… "

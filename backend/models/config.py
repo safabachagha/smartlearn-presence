@@ -1,13 +1,17 @@
 """
 Modèle SQLAlchemy : CONFIG
-Correspond exactement au schéma officiel — paramètres système configurables.
+Correspond exactement au schéma officiel enrichi — paramètres système configurables.
 
-Colonnes du schéma officiel :
-  - similarity_threshold : float — seuil de similarité cosinus pour la reconnaissance faciale
-  - engagement_weights   : json  — poids α, β, γ de la formule d'engagement
-  - alert_threshold      : float — seuil critique d'engagement (défaut 60.0)
-  - rag_top_k            : int   — nombre de chunks RAG à récupérer
-  - jwt_expire_minutes   : int   — durée de validité du token JWT
+Colonnes :
+  - similarity_threshold   : float — seuil de similarité cosinus pour la reconnaissance faciale (défaut 0.5)
+  - engagement_weights     : json  — poids α, β, γ de la formule d'engagement
+  - alert_threshold        : float — seuil critique d'engagement en temps réel (défaut 50.0)
+  - target_presence_rate   : float — seuil cible CDC pour la présence (défaut 80.0%)
+  - target_gaze_rate       : float — seuil cible CDC pour le regard (défaut 70.0%)
+  - target_expression_rate : float — seuil cible CDC pour l'expression positive (défaut 60.0%)
+  - target_good_engagement : float — seuil cible CDC pour un bon score global (défaut 70.0)
+  - rag_top_k              : int   — nombre de chunks RAG à récupérer
+  - jwt_expire_minutes     : int   — durée de validité du token JWT
 """
 
 import uuid
@@ -27,21 +31,22 @@ class Config(Base):
 
     # Module 2 — Reconnaissance Faciale
     similarity_threshold = Column(Float, nullable=False, default=0.5)
-    # Seuil cosinus au-dessus duquel on considère qu'un visage est reconnu (défaut : 0.5)
 
-    # Module 4 — Engagement
+    # Module 4 — Engagement (Temps Réel & Bilan CDC)
     engagement_weights = Column(
         JSON().with_variant(JSONB, "postgresql"), nullable=False,
-        # Poids par défaut : α=0.4, β=0.3, γ=0.3 (cahier des charges)
         default=lambda: {"alpha": 0.4, "beta": 0.3, "gamma": 0.3}
     )
-    alert_threshold = Column(Float, nullable=False, default=60.0)
-    # Seuil critique d'engagement (en %) — alerte déclenchée si < ce seuil pendant 5 min
+    alert_threshold = Column(Float, nullable=False, default=50.0)
+    
+    # Seuils cibles diagnostiques du Cahier des Charges (Tableau 1 CDC)
+    target_presence_rate = Column(Float, nullable=False, default=80.0)
+    target_gaze_rate = Column(Float, nullable=False, default=70.0)
+    target_expression_rate = Column(Float, nullable=False, default=60.0)
+    target_good_engagement = Column(Float, nullable=False, default=70.0)
 
     # Module 5 — RAG
     rag_top_k = Column(Integer, nullable=False, default=5)
-    # Nombre de chunks de documents récupérés pour chaque requête RAG
 
     # Sécurité JWT
     jwt_expire_minutes = Column(Integer, nullable=False, default=60)
-    # Durée de validité du token JWT en minutes

@@ -313,6 +313,6 @@ Paramètre optionnel `?class_id=uuid` pour assigner directement les étudiants �
 | Méthode | Endpoint | Description | Rôle requis |
 |---|---|---|---|
 | `POST` | `/api/v1/rag/quiz` | Génération d'un Quiz QCM de 10 questions via Google Gemini | Enseignant |
-| `POST` | `/api/v1/quiz/{session_id}/submit` | Soumission des réponses du Quiz par l'étudiant et calcul du score/rang | Étudiant |
+| `POST` | `/api/v1/quiz/submit` | Soumission des réponses du Quiz par l'étudiant (`session_id` dans le corps JSON) | Étudiant |
 | `GET` | `/api/v1/quiz/{session_id}/submissions` | Liste des soumissions et résultats des étudiants pour une séance | Enseignant |
 | `GET` | `/api/v1/quiz/{session_id}/my-submission` | Consultation du score et du rang personnel au Quiz | Étudiant |

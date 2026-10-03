@@ -20,6 +20,7 @@ Ce dossier regroupe la documentation officielle complète du projet **SmartLearn
 | [`api.md`](./technique/api.md) | Référence exhaustive de tous les endpoints REST (Auth, Sessions, Vision, Engagement, RAG, Quiz, Notifications, Claims, Comparateur, Anonymisation, Feedback) |
 | [`tests.md`](./technique/tests.md) | Stratégie de tests automatisés, suites pytest (Auth, Vision, Engagement, RAG) et tests d'isolation |
 | [`glossaire.md`](./technique/glossaire.md) | Définitions de tous les termes techniques, modèles IA, acronymes et formules mathématiques |
+| [`scripts_evaluation_benchmark.md`](./technique/scripts_evaluation_benchmark.md) | Guide complet des scripts d'évaluation : benchmark latences, export séances PostgreSQL et étude comparative Dual-RAG |
 
 ### Modules Fonctionnels
 

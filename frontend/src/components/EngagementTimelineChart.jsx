@@ -17,7 +17,7 @@ function ClassTooltip({ active, payload }) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
   const score = d.score ?? d.avg_score ?? null;
-  const isCritical = score !== null && score < 60;
+  const isCritical = score !== null && score < 50;
   const color = score === null ? "#94a3b8"
     : score >= 80 ? "#22c55e"
     : score >= 70 ? "#84cc16"
@@ -66,12 +66,12 @@ export default function EngagementTimelineChart({ data = [], height = 290, isSes
         minute: d.minute ?? d.t ?? i,
         score: d.score ?? d.avg_score ?? null,
         label: d.label ?? (d.minute != null ? `${d.minute} min` : `T+${i}`),
-        is_critical: (d.score ?? d.avg_score ?? 100) < 60,
+        is_critical: (d.score ?? d.avg_score ?? 100) < 50,
         has_alert: d.has_alert ?? false,
       }));
   }, [data]);
 
-  // Zones grisées (baisse prolongée sous 60%)
+  // Zones grisées (baisse prolongée sous 50%)
   const shadedZones = React.useMemo(() => {
     const zones = [];
     let start = null;
@@ -170,7 +170,7 @@ export default function EngagementTimelineChart({ data = [], height = 290, isSes
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-6 h-0 border-t-2 border-dashed border-rose-400" />
-          Seuil d'alerte (60%)
+          Seuil d'alerte (50%)
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-4 h-3 rounded bg-rose-100 border border-rose-300" />
@@ -231,13 +231,13 @@ export default function EngagementTimelineChart({ data = [], height = 290, isSes
               />
             ))}
 
-            {/* Ligne de seuil 60% */}
+            {/* Ligne de seuil 50% */}
             <ReferenceLine
-              y={60}
+              y={50}
               stroke="#f87171"
               strokeWidth={1.5}
               strokeDasharray="6 4"
-              label={{ value: "Seuil 60%", fill: "#ef4444", fontSize: 10, fontWeight: 700, position: "insideTopRight", dx: -4 }}
+              label={{ value: "Seuil 50%", fill: "#ef4444", fontSize: 10, fontWeight: 700, position: "insideTopRight", dx: -4 }}
             />
 
             {/* Zone verte "excellente" */}

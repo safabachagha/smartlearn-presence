@@ -21,12 +21,18 @@ from backend.models.engagement import EngagementAlert, EngagementRecord
 from backend.models.session import Session as SessionModel
 from backend.models.user import User
 
-# Configuration des seuils d'engagement
-CRITICAL_THRESHOLD    = 50.0  # Seuil CDC : baisse d'attention si score < 50 sur 5 min
-ALERT_WINDOW_MINUTES  = 5
-MIN_SAMPLES_FOR_ALERT = 10     # Minimum 10 mesures dans la fenêtre (évite le bruit)
-EWMA_HALF_LIFE_SEC    = 30.0   # Décroissance exponentielle (demi-vie 30s)
-CRITICAL_SLOPE_CUTOFF = -0.3   # Pente critique de chute d'attention
+# Configuration des seuils d'engagement (Cahier des Charges section A.2 / Tableau 1)
+CRITICAL_THRESHOLD       = 50.0  # Seuil CDC d'alerte temps réel : score < 50 sur 5 min
+ALERT_WINDOW_MINUTES     = 5
+MIN_SAMPLES_FOR_ALERT    = 10    # Minimum 10 mesures dans la fenêtre (évite le bruit)
+EWMA_HALF_LIFE_SEC       = 30.0  # Décroissance exponentielle (demi-vie 30s)
+CRITICAL_SLOPE_CUTOFF    = -0.3  # Pente critique de chute d'attention
+
+# Seuils cibles diagnostiques (Bilan cumulé de séance - Tableau 1)
+TARGET_PRESENCE_RATE     = 80.0  # Présence visage > 80% du temps
+TARGET_GAZE_RATE         = 70.0  # Regard écran > 70% du temps
+TARGET_EXPRESSION_RATE   = 60.0  # Expression positive/réceptive > 60% du temps
+TARGET_GOOD_ENGAGEMENT   = 70.0  # Score d'engagement global > 70 (qualifié de "Bon")
 
 
 def record_engagement_sample(
@@ -268,14 +274,31 @@ def get_session_engagement_stats(db: Session, session_id: UUID) -> Dict[str, Any
         })
     student_scores.sort(key=lambda x: x["score"], reverse=True)
 
+    from backend.models.config import Config
+    cfg = db.query(Config).first()
+    t_presence = getattr(cfg, "target_presence_rate", None) or TARGET_PRESENCE_RATE
+    t_gaze = getattr(cfg, "target_gaze_rate", None) or TARGET_GAZE_RATE
+    t_expr = getattr(cfg, "target_expression_rate", None) or TARGET_EXPRESSION_RATE
+    t_good = getattr(cfg, "target_good_engagement", None) or TARGET_GOOD_ENGAGEMENT
+
+    gaze_rate = round((sum(1 for r in records if (r.gaze_score or 0) >= 0.5) / total) * 100.0, 1)
+    expr_rate = round((sum(1 for r in records if (r.expression_score or 0) >= 0.5) / total) * 100.0, 1)
     return {
         "global_engagement_score": round(avg_score, 1),
         "presence_rate":           presence_rate,
-        "gaze_focused_rate":       round((sum(1 for r in records if (r.gaze_score or 0) >= 0.5) / total) * 100.0, 1),
-        "positive_expression_rate": round((sum(1 for r in records if (r.expression_score or 0) >= 0.5) / total) * 100.0, 1),
+        "gaze_focused_rate":       gaze_rate,
+        "positive_expression_rate": expr_rate,
+        "presence_target_met":     presence_rate >= t_presence,
+        "gaze_target_met":         gaze_rate >= t_gaze,
+        "expression_target_met":   expr_rate >= t_expr,
+        "engagement_target_met":   avg_score >= t_good,
+        "presence_target":         t_presence,
+        "gaze_target":             t_gaze,
+        "expression_target":       t_expr,
+        "engagement_target":       t_good,
         "sample_count":            total,
         "active_alerts_count":     active_alerts,
-        "status": "Bon" if avg_score >= CRITICAL_THRESHOLD else "Attention critique",
+        "status": "Bon" if avg_score >= t_good else "Moyen" if avg_score >= CRITICAL_THRESHOLD else "Attention critique",
         "student_scores":          student_scores,
     }
 

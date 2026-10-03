@@ -1,3 +1,4 @@
+from backend.benchmark_logger import log_benchmark
 """
 Routes API REST — Module d'Analyse d'Engagement.
 
@@ -121,6 +122,9 @@ async def analyze_and_record_frame(
     image_bytes = await file.read()
     if not image_bytes:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Fichier image vide.")
+
+    # Logging taille de frame reçue (WebP ou JPEG) en Ko
+    log_benchmark("backend_webcam_frame_size_ko", len(image_bytes) / 1024.0)
 
     # ── Appel microservice Vision avec student_id pour isoler le smoother ────
     vision_raw: dict = {}

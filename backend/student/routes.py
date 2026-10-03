@@ -267,11 +267,13 @@ def get_my_session_detail(
                 "score": round(r.engagement_score or 0, 1),
                 "label": f"{idx} min",
                 "has_alert": False,
-                "is_critical": (r.engagement_score or 0) < 60,
+                "is_critical": (r.engagement_score or 0) < 50,
             }
             for idx, r in enumerate(my_records[-100:])
         ]
 
+        from backend.models.config import Config as ConfigModel
+        cfg_obj = db.query(ConfigModel).first()
         my_engagement = {
             "avg_score": round(avg_score, 1),
             "avg_gaze": round(avg_gaze, 1),
@@ -281,6 +283,15 @@ def get_my_session_detail(
             "total_minutes": total_minutes,
             "total_records": len(my_records),
             "timeline": timeline,
+            # Diagnostic CDC (lu dynamiquement depuis CONFIG)
+            "presence_target_met": presence_rate_dynamic >= (cfg_obj.target_presence_rate if cfg_obj else 80.0),
+            "gaze_target_met": round(avg_gaze, 1) >= (cfg_obj.target_gaze_rate if cfg_obj else 70.0),
+            "expression_target_met": round(avg_expr, 1) >= (cfg_obj.target_expression_rate if cfg_obj else 60.0),
+            "engagement_target_met": round(avg_score, 1) >= (cfg_obj.target_good_engagement if cfg_obj else 70.0),
+            "presence_target": (cfg_obj.target_presence_rate if cfg_obj else 80.0),
+            "gaze_target": (cfg_obj.target_gaze_rate if cfg_obj else 70.0),
+            "expression_target": (cfg_obj.target_expression_rate if cfg_obj else 60.0),
+            "engagement_target": (cfg_obj.target_good_engagement if cfg_obj else 70.0),
         }
 
     course = db.query(Course).filter(Course.id == db_session.course_id).first() if db_session.course_id else None

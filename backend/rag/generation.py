@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 # ─── Configuration LLM ────────────────────────────────────────────────────────
 
 GEMINI_API_KEY  = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL    = "gemini-2.5-flash-lite"
+GEMINI_MODEL    = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 GEMINI_API_URL  = f"https://generativelanguage.googleapis.com/v1/models/{GEMINI_MODEL}:generateContent"
 
 LLM_TEMPERATURE = 0.3  # Réponses précises et répétables

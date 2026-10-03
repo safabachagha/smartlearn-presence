@@ -114,7 +114,7 @@ L2CS_MODEL_PATH=./data/models/l2cs_net.pth
 ENGAGEMENT_ALPHA=0.4
 ENGAGEMENT_BETA=0.3
 ENGAGEMENT_GAMMA=0.3
-ENGAGEMENT_THRESHOLD=60.0
+ENGAGEMENT_THRESHOLD=50.0
 
 # ── SMTP (optionnel — mode simulation console si absent) ────────────
 SMTP_HOST=smtp.gmail.com

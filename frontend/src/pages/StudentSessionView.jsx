@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import {
   ResponsiveContainer, AreaChart, Area,
-  XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine,
+  XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ReferenceArea,
 } from "recharts";
 import Layout from "../components/Layout";
 import { useAuth } from "../context/AuthContext";
@@ -501,83 +501,392 @@ export default function StudentSessionView() {
               </p>
             ) : (
               <div className="space-y-5">
-                {/* KPIs personnels depuis la BDD */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="rounded-xl border p-3 flex flex-col"
-                    style={{ borderColor: scoreColor(my_engagement.avg_score) + "40", backgroundColor: scoreColor(my_engagement.avg_score) + "08" }}>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 mb-1">Score moyen</span>
-                    <p className="text-xl font-black" style={{ color: scoreColor(my_engagement.avg_score) }}>
-                      {my_engagement.avg_score} / 100
-                    </p>
-                    <span className="text-[10px] font-bold mt-0.5" style={{ color: scoreColor(my_engagement.avg_score) }}>
-                      {scoreLabel(my_engagement.avg_score)}
-                    </span>
+                {/* KPIs personnels harmonisés avec progression et seuils CDC */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+                  {/* Carte 1 : Score Global */}
+                  <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs hover:shadow-md transition-all p-3.5 sm:p-4 flex flex-col justify-between">
+                    <div>
+                      {/* Ligne 1 : Icône + Titre complet */}
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <div className="w-7 h-7 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
+                          <Activity size={15} />
+                        </div>
+                        <span className="text-xs uppercase font-extrabold tracking-wide text-slate-700">
+                          Score Global
+                        </span>
+                      </div>
+
+                      {/* Ligne 2 : Poids séparé */}
+                      <div className="mb-2">
+                        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border bg-amber-50 text-amber-700 border-amber-200/80">
+                          Poids : 100%
+                        </span>
+                      </div>
+
+                      {/* Valeur & sous-titre */}
+                      <div className="my-1.5">
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-2xl sm:text-3xl font-black text-amber-500 tracking-tight">
+                            {my_engagement.avg_score}
+                          </span>
+                          <span className="text-xs font-bold text-slate-400">/ 100</span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 font-medium mt-0.5 truncate">
+                          Moyenne globale de séance
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Footer : Jauge + Seuil & Badge */}
+                    <div className="mt-3 pt-2.5 border-t border-slate-100">
+                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden mb-2">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            my_engagement.avg_score >= 70
+                              ? "bg-emerald-500"
+                              : my_engagement.avg_score >= 50
+                              ? "bg-amber-500"
+                              : "bg-rose-500"
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(0, my_engagement.avg_score))}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between items-center gap-1.5">
+                        <span className="text-[10px] text-slate-400 font-medium shrink-0">
+                          Seuil : &gt; 70
+                        </span>
+                        <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                          my_engagement.avg_score >= 70
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                            : my_engagement.avg_score >= 50
+                            ? "bg-amber-50 text-amber-700 border-amber-200/80"
+                            : "bg-rose-50 text-rose-700 border-rose-200/80"
+                        }`}>
+                          {my_engagement.avg_score >= 70 ? (
+                            <><CheckCircle2 size={10} /> Bon</>
+                          ) : my_engagement.avg_score >= 50 ? (
+                            "Moyen"
+                          ) : (
+                            <><AlertCircle size={10} /> Critique</>
+                          )}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="rounded-xl border border-indigo-100 bg-indigo-50/30 p-3 flex flex-col">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 mb-1">Présence</span>
-                    <p className="text-xl font-black text-indigo-600">{my_engagement.presence_rate}%</p>
-                    {my_engagement.present_minutes && my_engagement.total_minutes && (
-                      <span className="text-[10px] font-semibold text-indigo-950/70 mt-0.5">
-                        {my_engagement.present_minutes} min / {my_engagement.total_minutes} min
-                      </span>
-                    )}
+
+                  {/* Carte 2 : Présence Visage */}
+                  <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs hover:shadow-md transition-all p-3.5 sm:p-4 flex flex-col justify-between">
+                    <div>
+                      {/* Ligne 1 : Icône + Titre complet */}
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <div className="w-7 h-7 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                          <ScanFace size={15} />
+                        </div>
+                        <span className="text-xs uppercase font-extrabold tracking-wide text-slate-700">
+                          Présence Visage
+                        </span>
+                      </div>
+
+                      {/* Ligne 2 : Poids séparé */}
+                      <div className="mb-2">
+                        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border bg-blue-50 text-blue-700 border-blue-200/80">
+                          Poids : 40%
+                        </span>
+                      </div>
+
+                      {/* Valeur & sous-titre */}
+                      <div className="my-1.5">
+                        <div className="flex items-baseline gap-0.5">
+                          <span className="text-2xl sm:text-3xl font-black text-blue-600 tracking-tight">
+                            {my_engagement.presence_rate}
+                          </span>
+                          <span className="text-xs font-bold text-slate-400">%</span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 font-medium mt-0.5 truncate">
+                          {my_engagement.present_minutes && my_engagement.total_minutes
+                            ? `${my_engagement.present_minutes} min / ${my_engagement.total_minutes} min`
+                            : "Temps visage détecté"}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Footer : Jauge + Seuil & Badge */}
+                    <div className="mt-3 pt-2.5 border-t border-slate-100">
+                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden mb-2">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            my_engagement.presence_rate >= 80 ? "bg-emerald-500" : "bg-blue-500"
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(0, my_engagement.presence_rate))}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between items-center gap-1.5">
+                        <span className="text-[10px] text-slate-400 font-medium shrink-0">
+                          Seuil : &gt; 80%
+                        </span>
+                        <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                          my_engagement.presence_rate >= 80
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                            : "bg-amber-50 text-amber-700 border-amber-200/80"
+                        }`}>
+                          {my_engagement.presence_rate >= 80 ? (
+                            <><CheckCircle2 size={10} /> Conforme</>
+                          ) : (
+                            <><AlertCircle size={10} /> À améliorer</>
+                          )}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="rounded-xl border border-sky-100 bg-sky-50/30 p-3 flex flex-col">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 mb-1 flex items-center gap-1"><Eye size={10} /> Regard</span>
-                    <p className="text-xl font-black text-sky-600">{my_engagement.avg_gaze}%</p>
+
+                  {/* Carte 3 : Direction Regard */}
+                  <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs hover:shadow-md transition-all p-3.5 sm:p-4 flex flex-col justify-between">
+                    <div>
+                      {/* Ligne 1 : Icône + Titre complet */}
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <div className="w-7 h-7 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                          <Eye size={15} />
+                        </div>
+                        <span className="text-xs uppercase font-extrabold tracking-wide text-slate-700">
+                          Direction Regard
+                        </span>
+                      </div>
+
+                      {/* Ligne 2 : Poids séparé */}
+                      <div className="mb-2">
+                        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border bg-sky-50 text-sky-700 border-sky-200/80">
+                          Poids : 30%
+                        </span>
+                      </div>
+
+                      {/* Valeur & sous-titre */}
+                      <div className="my-1.5">
+                        <div className="flex items-baseline gap-0.5">
+                          <span className="text-2xl sm:text-3xl font-black text-sky-600 tracking-tight">
+                            {my_engagement.avg_gaze}
+                          </span>
+                          <span className="text-xs font-bold text-slate-400">%</span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 font-medium mt-0.5 truncate">
+                          Orientation vers l'écran
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Footer : Jauge + Seuil & Badge */}
+                    <div className="mt-3 pt-2.5 border-t border-slate-100">
+                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden mb-2">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            my_engagement.avg_gaze >= 70 ? "bg-emerald-500" : "bg-sky-500"
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(0, my_engagement.avg_gaze))}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between items-center gap-1.5">
+                        <span className="text-[10px] text-slate-400 font-medium shrink-0">
+                          Seuil : &gt; 70%
+                        </span>
+                        <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                          my_engagement.avg_gaze >= 70
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                            : "bg-amber-50 text-amber-700 border-amber-200/80"
+                        }`}>
+                          {my_engagement.avg_gaze >= 70 ? (
+                            <><CheckCircle2 size={10} /> Conforme</>
+                          ) : (
+                            <><AlertCircle size={10} /> À améliorer</>
+                          )}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="rounded-xl border border-purple-100 bg-purple-50/30 p-3 flex flex-col">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 mb-1 flex items-center gap-1"><Smile size={10} /> Expression</span>
-                    <p className="text-xl font-black text-purple-600">{my_engagement.avg_expression}%</p>
+
+                  {/* Carte 4 : Expression Faciale */}
+                  <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs hover:shadow-md transition-all p-3.5 sm:p-4 flex flex-col justify-between">
+                    <div>
+                      {/* Ligne 1 : Icône + Titre complet */}
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <div className="w-7 h-7 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                          <Smile size={15} />
+                        </div>
+                        <span className="text-xs uppercase font-extrabold tracking-wide text-slate-700">
+                          Expression Faciale
+                        </span>
+                      </div>
+
+                      {/* Ligne 2 : Poids séparé */}
+                      <div className="mb-2">
+                        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border bg-purple-50 text-purple-700 border-purple-200/80">
+                          Poids : 30%
+                        </span>
+                      </div>
+
+                      {/* Valeur & sous-titre */}
+                      <div className="my-1.5">
+                        <div className="flex items-baseline gap-0.5">
+                          <span className="text-2xl sm:text-3xl font-black text-purple-600 tracking-tight">
+                            {my_engagement.avg_expression}
+                          </span>
+                          <span className="text-xs font-bold text-slate-400">%</span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 font-medium mt-0.5 truncate">
+                          Émotions positives
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Footer : Jauge + Seuil & Badge */}
+                    <div className="mt-3 pt-2.5 border-t border-slate-100">
+                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden mb-2">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            my_engagement.avg_expression >= 60 ? "bg-emerald-500" : "bg-purple-500"
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(0, my_engagement.avg_expression))}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between items-center gap-1.5">
+                        <span className="text-[10px] text-slate-400 font-medium shrink-0">
+                          Seuil : &gt; 60%
+                        </span>
+                        <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                          my_engagement.avg_expression >= 60
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                            : "bg-amber-50 text-amber-700 border-amber-200/80"
+                        }`}>
+                          {my_engagement.avg_expression >= 60 ? (
+                            <><CheckCircle2 size={10} /> Conforme</>
+                          ) : (
+                            <><AlertCircle size={10} /> À améliorer</>
+                          )}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
                 {/* Graphe personnel — données individuelles depuis BDD uniquement */}
-                {my_engagement.timeline && my_engagement.timeline.length > 0 && (
-                  <div>
-                    <p className="text-xs font-bold text-slate-600 mb-2 flex items-center gap-1.5">
-                      <TrendingUp size={13} className="text-indigo-500" /> Évolution de votre engagement durant la séance
-                    </p>
-                    <div className="bg-white rounded-xl border border-slate-200 p-3">
-                      <ResponsiveContainer width="100%" height={200}>
-                        <AreaChart data={my_engagement.timeline} margin={{ top: 5, right: 15, left: -15, bottom: 0 }}>
-                          <defs>
-                            <linearGradient id="personalGrad" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
-                              <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
-                            </linearGradient>
-                          </defs>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                          <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false}
-                            interval={Math.max(0, Math.floor(my_engagement.timeline.length / 6) - 1)} />
-                          <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]}
-                            tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
-                          <Tooltip
-                            content={({ active, payload }) => {
-                              if (!active || !payload?.length) return null;
-                              const v = payload[0].value;
-                              const color = v >= 80 ? "#22c55e" : v >= 70 ? "#4ade80" : v >= 60 ? "#f59e0b" : v >= 40 ? "#f97316" : "#ef4444";
-                              return (
-                                <div className="bg-slate-900/90 text-white rounded-xl px-3 py-2 text-xs shadow-xl">
-                                  <p className="font-bold" style={{ color }}>{v?.toFixed(1)} / 100</p>
-                                  <p className="text-slate-400 text-[10px]">{payload[0].payload.label}</p>
-                                </div>
-                              );
-                            }}
-                          />
-                          <ReferenceLine y={60} stroke="#f87171" strokeDasharray="5 3" strokeWidth={1.5}
-                            label={{ value: "Seuil 60%", fill: "#ef4444", fontSize: 9, position: "insideTopRight" }} />
-                          <Area type="monotone" dataKey="score" stroke="#6366f1" strokeWidth={2}
-                            fill="url(#personalGrad)" dot={false}
-                            activeDot={{ r: 4, fill: "#6366f1", stroke: "#fff", strokeWidth: 2 }} />
-                        </AreaChart>
-                      </ResponsiveContainer>
+                {my_engagement.timeline && my_engagement.timeline.length > 0 && (() => {
+                  const tl = my_engagement.timeline;
+                  // Identification des zones de décrochage (sous le seuil 50%)
+                  const dropoffZones = [];
+                  let dStart = null;
+                  tl.forEach((d, idx) => {
+                    const sc = d.score ?? 0;
+                    if (sc < 50) {
+                      if (dStart === null) dStart = d.label;
+                    } else {
+                      if (dStart !== null) {
+                        dropoffZones.push({ x1: dStart, x2: tl[Math.max(0, idx - 1)]?.label });
+                        dStart = null;
+                      }
+                    }
+                  });
+                  if (dStart !== null) {
+                    dropoffZones.push({ x1: dStart, x2: tl[tl.length - 1]?.label });
+                  }
+
+                  // Rendu personnalisé des points d'alerte / décrochage (triangles jaunes)
+                  const renderAlertDot = (props) => {
+                    const { cx, cy, payload, index } = props;
+                    if (!payload || cx == null || cy == null) return null;
+                    const prev = tl[index - 1];
+                    const next = tl[index + 1];
+                    const isEntry = payload.score < 50 && (!prev || (prev.score ?? 0) >= 50);
+                    const isExit = payload.score < 50 && (!next || (next.score ?? 0) >= 50);
+
+                    if (isEntry || isExit) {
+                      return (
+                        <g key={`alert-dot-${index}`} transform={`translate(${cx - 7}, ${cy - 14})`}>
+                          <polygon points="7,1 13,13 1,13" fill="#eab308" stroke="#a16207" strokeWidth="1" />
+                          <text x="7" y="11" fill="#000" fontSize="8" fontWeight="bold" textAnchor="middle">!</text>
+                        </g>
+                      );
+                    }
+                    return null;
+                  };
+
+                  return (
+                    <div>
+                      <p className="text-xs font-bold text-slate-600 mb-2 flex items-center gap-1.5">
+                        <TrendingUp size={13} className="text-indigo-500" /> Évolution de votre engagement durant la séance
+                      </p>
+                      <div className="bg-white rounded-xl border border-slate-200 p-3">
+                        <ResponsiveContainer width="100%" height={220}>
+                          <AreaChart data={tl} margin={{ top: 10, right: 15, left: -15, bottom: 0 }}>
+                            <defs>
+                              <linearGradient id="personalGrad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="5%" stopColor="#6366f1" stopOpacity={0.25} />
+                                <stop offset="95%" stopColor="#6366f1" stopOpacity={0.02} />
+                              </linearGradient>
+                            </defs>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                            <XAxis
+                              dataKey="label"
+                              tick={{ fontSize: 10, fill: "#94a3b8" }}
+                              axisLine={false}
+                              tickLine={false}
+                              interval={Math.max(0, Math.floor(tl.length / 6) - 1)}
+                            />
+                            <YAxis
+                              domain={[0, 100]}
+                              ticks={[0, 25, 50, 75, 100]}
+                              tick={{ fontSize: 10, fill: "#94a3b8" }}
+                              axisLine={false}
+                              tickLine={false}
+                            />
+                            <Tooltip
+                              content={({ active, payload }) => {
+                                if (!active || !payload?.length) return null;
+                                const v = payload[0].value;
+                                const color = v >= 80 ? "#22c55e" : v >= 70 ? "#4ade80" : v >= 60 ? "#f59e0b" : v >= 40 ? "#f97316" : "#ef4444";
+                                return (
+                                  <div className="bg-slate-900/90 text-white rounded-xl px-3 py-2 text-xs shadow-xl">
+                                    <p className="font-bold" style={{ color }}>{v?.toFixed(1)} / 100</p>
+                                    <p className="text-slate-400 text-[10px]">{payload[0].payload.label}</p>
+                                  </div>
+                                );
+                              }}
+                            />
+                            {/* Zones grisées sous le seuil 50% */}
+                            {dropoffZones.map((z, i) => (
+                              <ReferenceArea
+                                key={`zone-${i}`}
+                                x1={z.x1}
+                                x2={z.x2}
+                                y1={0}
+                                y2={50}
+                                fill="#cbd5e1"
+                                fillOpacity={0.45}
+                              />
+                            ))}
+                            {/* Ligne rouge du Seuil 50% */}
+                            <ReferenceLine
+                              y={50}
+                              stroke="#f87171"
+                              strokeDasharray="4 4"
+                              strokeWidth={1.5}
+                              label={{ value: "Seuil 50%", fill: "#ef4444", fontSize: 9, position: "insideBottomRight", dy: 12 }}
+                            />
+                            <Area
+                              type="monotone"
+                              dataKey="score"
+                              stroke="#4f46e5"
+                              strokeWidth={2}
+                              fill="url(#personalGrad)"
+                              dot={renderAlertDot}
+                              activeDot={{ r: 4, fill: "#4f46e5", stroke: "#fff", strokeWidth: 2 }}
+                            />
+                          </AreaChart>
+                        </ResponsiveContainer>
+                      </div>
+                      <p className="text-[10px] text-slate-400 mt-2 text-center">
+                        {my_engagement.total_records} mesures enregistrées depuis la BDD
+                      </p>
                     </div>
-                    <p className="text-[10px] text-slate-400 mt-1 text-center">
-                      {my_engagement.total_records} mesures enregistrées depuis la BDD
-                    </p>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             )}
           </div>

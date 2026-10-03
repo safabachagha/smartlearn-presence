@@ -162,15 +162,15 @@ Les schémas Pydantic définis dans `backend/auth/schemas.py` assurent la valida
 
 | Schéma            | Sens     | Description                                                                    |
 |-------------------|----------|--------------------------------------------------------------------------------|
-| `UserCreate`      | Entrée   | Inscription : `email`, `password` (min. 6 car.), `full_name` (min. 2 car.), `role` |
+| `UserCreate`      | Entrée   | Inscription : `email`, `password` (min. 8 car.), `full_name` (min. 2 car.), `role` |
 | `UserResponse`    | Sortie   | Profil public sans mot de passe. Le champ `has_face` est calculé dynamiquement.|
 | `Token`           | Sortie   | Jeton JWT retourné après connexion : `access_token` et `token_type`.           |
 | `TokenData`       | Interne  | Payload décodé du JWT : `email` et `role`.                                     |
 | `UserUpdate`      | Entrée   | Mise à jour partielle du profil : `full_name` et/ou `email` (optionnels).      |
 | `ConsentUpdate`   | Entrée   | Mise à jour du consentement RGPD : `consent: bool`.                            |
 | `ForgotPassword`  | Entrée   | Demande de réinitialisation : `email`.                                         |
-| `ResetPassword`   | Entrée   | Finalisation du reset : `token` et `new_password` (min. 6 car.).               |
-| `ChangePassword`  | Entrée   | Changement de mot de passe : `old_password` et `new_password` (min. 6 car.).   |
+| `ResetPassword`   | Entrée   | Finalisation du reset : `token` et `new_password` (min. 8 car.).               |
+| `ChangePassword`  | Entrée   | Changement de mot de passe : `old_password` et `new_password` (min. 8 car.).   |
 
 Le champ `has_face` du schéma `UserResponse` est calculé automatiquement via la surcharge de `model_validate` — il vaut `True` si la relation ORM `face_embedding` est non nulle.
 
@@ -334,7 +334,7 @@ Sans `DATABASE_URL`, `SECRET_KEY` ou `ENCRYPTION_KEY`, l'application refuse de d
    - Longueur minimale de 8 caractères pour les mots de passe.
 4. **Validation Stricte des Uploads de Fichiers :**
    - *Avatars :* Contrôle strict du type MIME (`image/jpeg`, `image/png`, `image/webp`, `image/gif`) et limite de taille à 5 MB.
-   - *Imports CSV d'étudiants :* Limite de taille à 2 MB et contrôle des colonnes requises (`email`, `full_name`, `class_name`).
+   - *Imports CSV d'étudiants :* Limite de taille à 2 MB et contrôle des colonnes requises (`full_name`, `email` ; `password` optionnel, assignation de classe via le paramètre d'URL `?class_id=`).
 5. **CORS Dynamique & Configuration d'Environnement :**
    - Remplacement de `allow_origins=["*"]` par la variable d'environnement `CORS_ORIGINS`.
    - Utilisation de `FRONTEND_URL` dynamique pour construire les liens d'activation et de réinitialisation.
