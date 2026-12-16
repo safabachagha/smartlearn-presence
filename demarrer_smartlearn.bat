@@ -10,7 +10,7 @@ echo.
 cd /d "%~dp0"
 
 :: 1. Trouver l'adresse IP WiFi reelle (192.168.1.x)
-set "LOCAL_IP=192.168.1.19"
+set "LOCAL_IP=localhost"
 for /f "tokens=2 delims=:" %%a in ('ipconfig ^| findstr /c:"192.168.1."') do (
     set "LOCAL_IP=%%a"
     goto :ip_found

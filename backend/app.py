@@ -119,10 +119,12 @@ try:
     db = SessionLocal()
     admin_user = db.query(User).filter(User.role == "admin").first()
     if not admin_user:
+        admin_email = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@esprit.tn")
+        admin_password = os.getenv("DEFAULT_ADMIN_PASSWORD", "admin123")
         db_admin = User(
-            email="admin@esprit.tn",
+            email=admin_email,
             full_name="Administration ESPRIT",
-            hashed_password=hash_password("admin123"),
+            hashed_password=hash_password(admin_password),
             role="admin",
             is_active=True,
             consent_given=True
@@ -130,7 +132,7 @@ try:
         db.add(db_admin)
         db.commit()
         import logging
-        logging.getLogger(__name__).info("[DB] Compte administrateur créé par défaut (admin@esprit.tn / admin123)")
+        logging.getLogger(__name__).info(f"[DB] Compte administrateur créé par défaut ({admin_email})")
     db.close()
 except Exception as e:
     import logging

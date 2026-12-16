@@ -37,6 +37,7 @@ ENV/
 *.sqlite3
 *.db
 data/chromadb/
+data/chroma_db/
 
 # Fichiers de données sensibles/lourds (Images & RAG)
 data/knowledge_base/*
@@ -62,4 +63,4 @@ data/course_materials/*
 
 .pytest_cache/
 data/test_chroma/
-data/benchmark_latencies.csv
+data/benchmark_latencies.csv
