@@ -10,8 +10,8 @@ L'administrateur se connecte avec la même page que les enseignants et étudiant
 
 | Champ | Valeur |
 |---|---|
-| Email | `admin@esprit.tn` |
-| Mot de passe | `admin123` |
+| Email | `admin@esprit.tn` (ou `DEFAULT_ADMIN_EMAIL` dans `.env`) |
+| Mot de passe | Défini via `DEFAULT_ADMIN_PASSWORD` dans `.env` |
 
 > Changer ce mot de passe immédiatement après la première connexion.
 

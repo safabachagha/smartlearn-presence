@@ -172,8 +172,8 @@ Au premier démarrage, si aucun compte `admin` n'existe en base, le backend cré
 
 | Champ | Valeur |
 |---|---|
-| Email | `admin@esprit.tn` |
-| Mot de passe | `admin123` |
+| Email | `admin@esprit.tn` (ou `DEFAULT_ADMIN_EMAIL` dans `.env`) |
+| Mot de passe | Défini via `DEFAULT_ADMIN_PASSWORD` dans `.env` (par défaut en dev uniquement) |
 | Rôle | `admin` |
 
 **Changer ce mot de passe immédiatement après le premier démarrage en production.**

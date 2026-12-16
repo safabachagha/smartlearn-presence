@@ -68,14 +68,14 @@ python -m uvicorn backend.app:app --host 0.0.0.0 --port 8000 --reload
 
 # Terminal 3 — Frontend React (port 5173)
 cd frontend
+npm install                              # une seule fois au premier lancement
 npm run dev
 ```
 
 Ouvrir **http://localhost:5173** dans votre navigateur.
 
-- **Compte administrateur par défaut :** `admin@esprit.tn` / `admin123`
-- **Compte enseignant par défaut :** `asma.bacha@esprit.tn` / `prof123`
-- **Compte étudiant par défaut :** `safa.bachagha@esprit.tn` / `etudiant123`
+- **Compte administrateur par défaut :** créé au premier démarrage (configurable via `DEFAULT_ADMIN_EMAIL` et `DEFAULT_ADMIN_PASSWORD` dans `.env`)
+- **Comptes enseignant / étudiant :** à créer depuis l'espace Administrateur ou la page d'inscription
 
 ---
 
@@ -152,7 +152,7 @@ python -m pytest tests/ -v
 # Par module spécifique
 python -m pytest tests/test_auth/ -v
 python -m pytest tests/test_engagement/ -v
-python -m pytest tests/test_rag.py -v
+python -m pytest tests/test_rag/ -v
 ```
 
 ---

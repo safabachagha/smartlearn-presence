@@ -26,7 +26,7 @@ Ouvrir **http://localhost:5173** dans le navigateur.
 
 | Étape | Action | Où |
 |---|---|---|
-| 1 | Se connecter avec `admin@esprit.tn` / `admin123` | Page de connexion |
+| 1 | Se connecter avec le compte administrateur configuré dans `.env` (`DEFAULT_ADMIN_EMAIL` / `DEFAULT_ADMIN_PASSWORD`) | Page de connexion |
 | 2 | Créer les classes (nom + niveau) | Administration → Structure des Classes |
 | 3 | Ajouter les cours à chaque classe | Panneau de gestion de la classe |
 | 4 | Créer les comptes enseignants | Administration → Gestion des Comptes |
@@ -73,7 +73,7 @@ Détail complet → [Guide Étudiant](./guide_etudiant.md)
 
 | Rôle | Email | Mot de passe |
 |---|---|---|
-| Admin | `admin@esprit.tn` | `admin123` |
+| Admin | `admin@esprit.tn` (ou `DEFAULT_ADMIN_EMAIL`) | Configuré via `DEFAULT_ADMIN_PASSWORD` dans `.env` |
 | Enseignant | À créer via l'espace Admin | — |
 | Étudiant | À créer via import CSV ou espace Admin | — |
 
